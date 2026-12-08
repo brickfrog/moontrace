@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Use `rate_limiter_ms` and `burst_sampler_ms` with millisecond windows and clocks. The deprecated constructors now convert their default clock to nanoseconds. See the [sampling migration guide](docs/sampling.md#migrating-existing-samplers).
-- Template rendering uses effective event fields, including global context and span IDs. The redaction subscriber recognizes the reserved string field `message_template` and renders from sanitized fields.
-- Recorded span fields and events held for later delivery now snapshot nested JSON.
+## [0.20.0] - 2026-12-07
+
+### Changed
+
+- Use `rate_limiter_ms` and `burst_sampler_ms` with millisecond windows and clocks. Pass `1_000UL` for one second. The deprecated constructors now convert their default clock to nanoseconds. If you already passed milliseconds to compensate for the old default, keep the window value and switch to the `_ms` constructor. [Sampling migration guide](docs/sampling.md#migrating-existing-samplers)
+- Meters retain the first 2,000 attribute sets per instrument by default. Span metrics retain the first 2,000 span name/kind pairs. Configure either limit with `max_series`. Existing series keep accumulating, and `dropped()` counts measurements or spans rejected at capacity.
+
+### Fixed
+
+- The redaction subscriber renders templated messages from sanitized fields, including global context and protected span IDs. It recognizes the reserved string field `message_template`. Keep this field until redaction runs.
+- Recorded-field observers and events held for later delivery now receive independent snapshots of nested JSON objects and arrays.
 - OTLP conversion resolves duplicate attributes before applying limits. The last value occupies the key's original position.
-- Meters now retain up to 2,000 attribute sets per instrument, and span metrics retain up to 2,000 name/kind pairs. Configure either with `max_series` and inspect `dropped()` for the number of rejected measurements or spans.
+- The managed JSON and request-tracing examples compile their async code on native and JavaScript. Wasm-GC builds compile the fallback entry points without unused-code warnings.
 
 ## [0.19.1] - 2026-11-26
 
