@@ -44,20 +44,10 @@ pub fn render_template(template : String, fields : Array[Field]) -> String {
 }
 
 ///|
-/// The fields of a templated event: the caller's fields followed by
-/// `message_template`, which wins over a caller field of the same name.
-fn template_fields(template : String, fields : Array[Field]) -> Array[Field] {
-  let all = fields.filter(field => field.key != "message_template")
-  all.push({ key: "message_template", value: Json(template), })
-  all
-}
-
-///|
-/// Emit an event whose message is `template` rendered with `fields` (see
-/// `render_template`) and which keeps the unrendered template in a
-/// `message_template` field, so events from one call site group together in
-/// log backends. With `span`, the event is correlated like `Span::info`.
-/// Filters are checked before rendering.
+/// Render `template` with the effective event fields after filtering and
+/// span correlation. Keep the original in the reserved `message_template`
+/// field for grouping and per-subscriber redaction. Keep literal text safe
+/// to log and supply sensitive values through field placeholders.
 #callsite(autofill(loc))
 pub fn log_template(
   level : Level,
@@ -70,13 +60,15 @@ pub fn log_template(
   if !should_log_module(source, level) {
     return
   }
-  let message = render_template(template, fields)
-  let all = template_fields(template, fields)
-  match span {
-    Some(span) =>
-      dispatch_in_span_from_source(span, level, message, all, source, loc)
-    None => dispatch_from_source(level, message, all, source, loc)
-  }
+  dispatch_from_source(
+    level,
+    template,
+    fields,
+    source,
+    loc,
+    span?,
+    templated=true,
+  )
 }
 
 ///|
@@ -91,12 +83,16 @@ pub fn Logger::log_template(
   fields~ : Array[Field] = [],
   loc~ : SourceLoc,
 ) -> Unit {
-  if !self.admits(level, extract_package(loc)) {
-    return
+  let source = extract_package(loc)
+  if self.admits(level, source) {
+    dispatch_from_source(
+      level,
+      template,
+      merge_logger_fields(self.bound_fields, fields),
+      source,
+      loc,
+      span?=self.associated_span,
+      templated=true,
+    )
   }
-  let message = render_template(
-    template,
-    merge_logger_fields(self.bound_fields, fields),
-  )
-  self.event(level, message, fields=template_fields(template, fields), loc~)
 }

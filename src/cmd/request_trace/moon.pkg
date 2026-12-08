@@ -1,3 +1,4 @@
+#cfg(any(target="native", target="js"))
 import {
   "moonbitlang/core/json",
   "brickfrog/moontrace",
@@ -7,3 +8,11 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+options(
+  targets: {
+    "main.mbt": [ "native", "js" ],
+    "verify.mbt": [ "native", "js" ],
+    "fallback.mbt": [ "not", "native", "js" ],
+  },
+)

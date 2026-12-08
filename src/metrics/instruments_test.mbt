@@ -112,3 +112,50 @@ test "series attributes are isolated from callers and snapshots" {
   assert_eq(m.collect()[0].points.length(), 1)
   assert_eq(m.collect()[0].points[0].value, 2.0)
 }
+
+///|
+test "series limits count rejected measurements per instrument" {
+  let meter = @metrics.meter(max_series=1)
+  let counter = meter.counter("requests")
+  let active = meter.up_down_counter("active")
+  let histogram = meter.histogram("duration")
+  let first = [@moontrace.field("route", "/users/{id}")]
+  let other = [@moontrace.field("route", "/other")]
+  counter.add(1.0, attributes=first)
+  active.add(2.0, attributes=other)
+  histogram.record(3.0)
+  for _ in 0..<2 {
+    counter.add(10.0, attributes=other)
+    active.add(-10.0)
+    histogram.record(10.0, attributes=first)
+  }
+  counter.add(-1.0, attributes=other)
+  active.add(0.0 / 0.0)
+  histogram.record(0.0 / 0.0, attributes=first)
+  counter.add(1.0, attributes=first)
+  active.add(-1.0, attributes=other)
+  histogram.record(4.0)
+  assert_eq(meter.collect().map(data => data.points.map(p => p.value)), [
+    [2.0],
+    [1.0],
+    [7.0],
+  ])
+  assert_eq([counter.dropped(), active.dropped(), histogram.dropped()], [
+    2L, 2L, 2L,
+  ])
+  let empty = @metrics.meter(max_series=0)
+  let c = empty.counter("c")
+  c.add(1.0)
+  assert_eq(empty.collect()[0].points.length(), 0)
+  assert_eq(c.dropped(), 1L)
+}
+
+///|
+test "attribute names containing separators still count as distinct series" {
+  let meter = @metrics.meter(max_series=1)
+  let c = meter.counter("c")
+  c.add(1.0, attributes=[@moontrace.field("a", 1), @moontrace.field("b", 2)])
+  c.add(2.0, attributes=[@moontrace.field("a=1\u{0}b", 2)])
+  assert_eq(c.dropped(), 1L)
+  assert_eq(meter.collect()[0].points[0].value, 1.0)
+}

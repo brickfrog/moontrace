@@ -60,3 +60,36 @@ test "buffer manual flush" {
   assert_eq(output[0], "hello")
   @moontrace.clear_subscriber()
 }
+
+///|
+test "buffer, breadcrumbs and tail sampling preserve nested fields until delivery" {
+  let seen : Array[Json] = []
+  let capture = (e : @moontrace.Event) => {
+    seen.push(e.fields.filter(f => f.key == "tags")[0].value)
+  }
+  let buffer = @moontrace.buffer(capture)
+  let crumbs = @moontrace.breadcrumbs(capture)
+  let (tail, _) = tail_fixture(policy=_ => true)
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_min_level(@moontrace.Info)
+    @moontrace.set_subscriber(
+      @moontrace.compose([
+        buffer.subscriber(),
+        crumbs.subscriber(),
+        tail.subscriber(capture),
+      ]),
+    )
+    @moontrace.set_span_observer(tail.observer())
+    let span = @moontrace.span("held")
+    span.enter()
+    let tags : Json = ["before"]
+    span.info("held", fields=[@moontrace.field("tags", tags)])
+    if tags is Array(items) {
+      items.push(Json("after"))
+    }
+    span.exit()
+    buffer.flush()
+    crumbs.flush()
+  })
+  assert_eq(seen, [Json(["before"]), Json(["before"]), Json(["before"])])
+}

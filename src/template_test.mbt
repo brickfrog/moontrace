@@ -91,3 +91,101 @@ test "reloadable handles swap the target subscriber" {
   assert_eq(second, ["b"])
   assert_eq(other, ["a", "b"])
 }
+
+///|
+test "redaction renders templates separately for each subscriber" {
+  let raw : Array[@moontrace.Event] = []
+  let masked : Array[@moontrace.Event] = []
+  let dropped : Array[@moontrace.Event] = []
+  @moontrace.with_subscriber(
+    @moontrace.compose([
+      e => raw.push(e),
+      @moontrace.redact(
+        e => masked.push(e),
+        policy=@moontrace.redaction_policy(placeholder="***"),
+      ),
+      @moontrace.redact(
+        e => dropped.push(e),
+        policy=@moontrace.redaction_policy(mode=@moontrace.Drop),
+      ),
+    ]),
+    () => {
+      @moontrace.log_template(@moontrace.Info, "received {token}", fields=[
+        @moontrace.field("token", "first"),
+        @moontrace.field("token", "private-value"),
+      ])
+      let logger = @moontrace.logger(fields=[@moontrace.field("job", "sync")])
+      logger.log_template(
+        @moontrace.Info,
+        "{job} {payload} {{literal}} {unknown}",
+        fields=[
+          @moontrace.field(
+            "payload",
+            ([{ "token": "secret-value", "ok": true }] : Json),
+          ),
+        ],
+      )
+      @moontrace.info("literal {token}", fields=[
+        @moontrace.field("token", "private-value"),
+      ])
+    },
+  )
+  assert_eq(raw[0].message, "received private-value")
+  assert_eq(masked[0].message, "received ***")
+  assert_eq(dropped[0].message, "received {token}")
+  assert_eq(
+    masked[1].message,
+    "sync [{\"token\":\"***\",\"ok\":true}] {literal} {unknown}",
+  )
+  assert_eq(dropped[1].message, "sync [{\"ok\":true}] {literal} {unknown}")
+  assert_eq(masked[2].message, "literal {token}")
+  for event in masked + dropped {
+    assert_false(event.to_json().stringify().contains("private-value"))
+    assert_false(event.to_json().stringify().contains("secret-value"))
+  }
+}
+
+///|
+test "redacting template metadata also suppresses the rendered body" {
+  for mode in [@moontrace.Redact, @moontrace.Drop] {
+    let policy = @moontrace.redaction_policy(allow=Some(["count"]), mode~)
+    let events : Array[@moontrace.Event] = []
+    @moontrace.with_subscriber(
+      @moontrace.redact(e => events.push(e), policy~),
+      () => {
+        @moontrace.log_template(@moontrace.Info, "sensitive literal {count}", fields=[
+          @moontrace.field("count", 1),
+        ])
+      },
+    )
+    assert_eq(
+      events[0].message,
+      if mode == @moontrace.Drop {
+        ""
+      } else {
+        "[REDACTED]"
+      },
+    )
+    assert_false(events[0].to_json().stringify().contains("sensitive literal"))
+  }
+}
+
+///|
+test "templates use effective global, logger and protected correlation fields" {
+  let span = @moontrace.span("request")
+  let messages : Array[String] = []
+  @moontrace.with_subscriber(@moontrace.redact(e => messages.push(e.message)), () => {
+    @moontrace.set_global_field("region", "east")
+    let log = @moontrace.logger(span~, fields=[@moontrace.field("request", 1)])
+    log.log_template(
+      @moontrace.Info,
+      "{region} {request} {trace_id} {message_template}",
+      fields=[
+        @moontrace.field("request", 2),
+        @moontrace.field("trace_id", "spoofed"),
+        @moontrace.field("message_template", "spoofed"),
+      ],
+    )
+  })
+  assert_eq(messages, ["east 2 \{span.trace_id} {message_template}"])
+}

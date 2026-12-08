@@ -24,7 +24,10 @@ pub fn buffer((Event) -> Unit, capacity? : Int32) -> EventBuffer
 
 pub fn burst_key_level_message(Event) -> String
 
+#deprecated
 pub fn burst_sampler((Event) -> Unit, Int32, Int32, UInt64, key? : (Event) -> String, buckets? : Int32, clock? : () -> UInt64) -> BurstSampler
+
+pub fn burst_sampler_ms((Event) -> Unit, Int32, Int32, UInt64, key? : (Event) -> String, buckets? : Int32, clock? : () -> UInt64) -> BurstSampler
 
 #callsite(autofill(loc))
 pub fn child_span(Span, String, fields? : Array[Field], kind? : SpanKind, level? : Level, loc~ : SourceLoc) -> Span
@@ -139,7 +142,10 @@ pub fn parse_traceparent(String) -> Result[SpanContext, TraceContextError]
 
 pub fn parse_tracestate(String) -> Result[TraceState, TraceContextError]
 
+#deprecated
 pub fn rate_limiter((Event) -> Unit, Int32, UInt64, clock? : () -> UInt64) -> RateLimiter
+
+pub fn rate_limiter_ms((Event) -> Unit, Int32, UInt64, clock? : () -> UInt64) -> RateLimiterMs
 
 pub fn ratio_sampler((Event) -> Unit, Double, rand? : () -> Double) -> RatioSampler
 
@@ -322,6 +328,7 @@ pub(all) struct Event {
   line : Int32
 }
 pub fn Event::format(Self, color? : Bool, location? : Bool) -> String
+pub fn Event::snapshot(Self) -> Self
 pub fn Event::to_json(Self) -> @json.Json
 pub fn Event::to_string(Self) -> String
 pub impl Show for Event
@@ -340,6 +347,7 @@ pub(all) struct Field {
   key : String
   value : @json.Json
 }
+pub fn Field::snapshot(Self) -> Self
 pub fn Field::to_json(Self) -> @json.Json
 pub fn Field::to_string(Self) -> String
 pub impl Show for Field
@@ -416,6 +424,13 @@ pub(all) struct RateLimiter {
 pub fn RateLimiter::dropped(Self) -> Int32
 pub fn RateLimiter::kept(Self) -> Int32
 pub fn RateLimiter::subscriber(Self) -> (Event) -> Unit
+
+pub struct RateLimiterMs {
+  // private fields
+}
+pub fn RateLimiterMs::dropped(Self) -> Int32
+pub fn RateLimiterMs::kept(Self) -> Int32
+pub fn RateLimiterMs::subscriber(Self) -> (Event) -> Unit
 
 pub(all) struct RatioSampler {
   inner : (Event) -> Unit

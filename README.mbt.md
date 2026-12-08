@@ -90,7 +90,11 @@ message, like Serilog:
 `{key}` takes the last field with that key: strings as text, other values as
 JSON. Unknown placeholders stay as written and `{{`/`}}` escape braces.
 `log_template` accepts `span=` for correlation, `Logger::log_template` can
-reference bound fields, and filters are checked before rendering.
+reference bound fields, and filters are checked before rendering. Both use
+the effective event fields, including global context and protected span IDs.
+The string field `message_template` is reserved for the original template.
+Keep literal text safe to log. A `redact` subscriber masks or drops structured
+substitutions when rendering its copy of the message.
 `render_template(template, fields)` is the formatter on its own.
 
 Public event and logger calls capture the caller package via `SourceLoc`,
@@ -287,6 +291,10 @@ Spans are single-use lifecycles: `exit()` closes a span, and later `enter()`/`ex
 
 The legacy `duration_ns` field currently contains the same millisecond value as
 `duration()`; its name does not imply a unit conversion.
+
+Each lifecycle observer receives its own snapshot of the span, including nested
+JSON. The separate field passed to `on_recorded` and the link passed to
+`on_linked` are independent snapshots too.
 
 Every span gets auto-generated `trace_id` (32 hex chars) and `span_id` (16 hex chars).
 
@@ -727,6 +735,10 @@ exp.shutdown()  // stop accepting new events, then flush buffered records
 
 `span_observer()` captures completed spans when they close, without parsing `span.enter` / `span.exit` trace messages or calling `add_span` manually. Manual `add_span(@otlp.span_to_otlp(s))` remains available for spans collected outside the global observer path. The OTLP package handles format conversion, resource attributes, instrumentation scope metadata, span flags, links, and span events such as recorded exceptions. Nested JSON field values become OTLP `arrayValue` and `kvlistValue` attributes rather than strings. Conversion applies OpenTelemetry's limits: at most 128 attributes, events, and links per item by default, with the rest dropped and reported as `droppedAttributesCount`, `droppedEventsCount`, and `droppedLinksCount`. Pass `limits=@otlp.otlp_limits(attribute_count=..., attribute_value_length=..., ...)` to `span_to_otlp` or `event_to_log_record` to tighten them; `attribute_value_length` truncates long strings, including strings inside arrays. Log records carry the event's call site as `code.file.path` and `code.line.number` attributes.
 
+Log, span, span-event, and span-link attributes keep the last value for a key
+in its first position. Limits count distinct keys. Updating a recorded attribute
+uses its existing slot, including when the attribute limit has been reached.
+
 For OTLP/HTTP export, use `brickfrog/moontrace/otlp/transport`. The transport package is async, provides a default HTTP client, accepts injected `OtlpHttpClient` implementations, and handles retry classification and backoff:
 
 ```mbt
@@ -945,17 +957,17 @@ let policy = @moontrace.redaction_policy(
 )
 let redacted = @moontrace.redact(@json.subscriber(), policy~)
 let ratio = @moontrace.ratio_sampler(redacted, 0.10)
-let limited = @moontrace.rate_limiter(
+let limited = @moontrace.rate_limiter_ms(
   ratio.subscriber(),
   100,
-  1_000_000_000UL,
+  1_000UL,
 )
 let traced = @moontrace.trace_sampler(limited.subscriber(), 0.25)
 
 @moontrace.set_subscriber(traced.subscriber())
 ```
 
-`ratio_sampler`, `rate_limiter`, `burst_sampler`, and `trace_sampler` each expose `subscriber()`, `kept()`, and `dropped()`. `burst_sampler(inner, first, thereafter, window_ns)` keeps the first `first` events per level and message in each window, then every `thereafter`-th. `breadcrumbs(inner, capacity=50)` holds recent events below Error and forwards them only when an error arrives, giving each error its lead-up context. `should_sample_trace(trace_id, ratio)` is available when you need the deterministic trace sampling decision without installing a subscriber.
+`ratio_sampler`, `rate_limiter_ms`, `burst_sampler_ms`, and `trace_sampler` each expose `subscriber()`, `kept()`, and `dropped()`. `burst_sampler_ms(inner, first, thereafter, window_ms)` keeps the first `first` events per level and message in each window, then every `thereafter`-th. `breadcrumbs(inner, capacity=50)` holds recent events below Error and forwards them only when an error arrives, giving each error its lead-up context. `should_sample_trace(trace_id, ratio)` is available when you need the deterministic trace sampling decision without installing a subscriber.
 
 Spans are sampled when they are created. The default sampler samples root spans, and child spans follow their parent. To sample a fraction of new traces while honoring incoming decisions:
 
@@ -968,6 +980,17 @@ Spans are sampled when they are created. The default sampler samples root spans,
 Unsampled spans keep their IDs and propagate the cleared sampled flag through `traceparent`, but span observers and the OTLP and flame exporters do not receive them. `always_on_sampler`, `always_off_sampler`, and `span_sampler(fn(input) { ... })` cover the other cases, and `with_span_sampler` scopes the choice. The span sampler and `trace_sampler` use the same trace-ID hash, so the same ratio keeps the same traces.
 
 `redact(inner, policy?)` builds a redacted copy of the event for that subscriber. The default policy redacts fields whose names contain `password`, `token`, or `secret`; `redaction_policy(...)` can switch between replacing values and dropping fields.
+
+For `log_template(Info, "received {token}", ...)`, the default redactor
+delivers `received [REDACTED]`. Drop mode removes the field and leaves the
+unresolved `{token}` in the message. A string `message_template` field tells
+the redactor to render from the sanitized event fields. If the policy also
+redacts that field, the entire message becomes the placeholder. Dropping that
+field produces an empty message. Keep the template field until redaction has
+run. If a transform removes it earlier, the redactor receives an ordinary
+message and any previously interpolated values stay in that text.
+Plain messages and template literals pass through as text, so keep credentials
+in structured fields.
 
 Deny-list policies also apply to keys inside JSON object and array field values at any depth, so `{"request": {"headers": {"authorization_token": ...}}}` is redacted too. An `allow` list applies only to top-level field names: an allowed field is passed through whole, and every other field is transformed. Redaction applies to events passing through the wrapped subscriber; span fields reach span observers and OTLP span export without it.
 
@@ -999,6 +1022,11 @@ Event filters don't otherwise apply, so spans without a level are always
 counted even when their `span.enter`/`span.exit` events are filtered. Combine
 with exporters through `compose_span_observers`.
 
+`span_metrics(max_series=2000)` retains up to 2,000 name/kind pairs by default.
+Use stable span names such as `GET /users/{id}`. At capacity, existing series
+continue accumulating and each span for another pair increments `dropped()`.
+`reset()` clears the series and the drop count.
+
 ### Metric Instruments
 
 For explicit metrics, create instruments from a meter and export them as OTLP:
@@ -1018,6 +1046,13 @@ in_flight.add(-1.0)
 // tx.export_metrics(meter, resource=@otlp.resource(service_name="checkout"))
 let payload = meter.to_otlp_json(resource=@otlp.resource(service_name="checkout"))
 ```
+
+Each instrument retains the first 2,000 distinct attribute sets by default.
+`meter(max_series=...)` sets the limit per instrument. A nonpositive limit
+disables retention. Keep attribute values bounded, for example by using route
+templates and keeping request IDs in trace fields. After the limit is reached,
+a measurement for another set increments the instrument's `dropped()` count.
+Existing series keep accumulating across collections.
 
 `OtlpHttpTransport::export_metrics(meter)` collects and sends to the
 transport's `metrics_path` (`/v1/metrics`, or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`
@@ -1145,8 +1180,10 @@ pub async fn ship_logs(send : async (Array[@moontrace.Event]) -> Unit) -> Unit {
 }
 ```
 
-`subscriber()` copies each event and drops it, counting the drop, when the
-queue is full or shutting down. `run()` delivers batches of up to `max_batch`
+`subscriber()` snapshots the field array and its nested JSON before returning.
+The sink sees the values as they were at enqueue time. The synchronous event
+buffer, breadcrumbs, and tail sampler also snapshot events they hold for later
+delivery. A full or closing queue counts each refused event as a drop. `run()` delivers batches of up to `max_batch`
 events; a batch whose sink raises counts toward `failed()` and the worker
 continues. `flush()` waits for everything accepted so far, and `shutdown()`
 also stops intake and ends the worker; both drain in the calling task when no

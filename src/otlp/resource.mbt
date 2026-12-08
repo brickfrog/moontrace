@@ -1,7 +1,7 @@
 ///|
 /// The moontrace release reported as `telemetry.sdk.version`. Update it with
 /// `moon.mod` when cutting a release.
-pub let sdk_version : String = "0.19.1"
+pub let sdk_version : String = "0.20.0"
 
 ///|
 /// A resource with the attributes the OpenTelemetry resource specification
@@ -18,7 +18,7 @@ pub fn default_resource(
     { key: "telemetry.sdk.language", value: StringVal("moonbit"), },
     { key: "telemetry.sdk.version", value: StringVal(sdk_version), },
   ])
-  base.merge({ attributes: attributes.copy(), })
+  base.merge({ attributes, })
 }
 
 ///|
@@ -26,12 +26,19 @@ pub fn default_resource(
 /// same key in `self`, keeping `self`'s position; new keys are appended. Neither
 /// input is modified.
 pub fn Resource::merge(self : Resource, other : Resource) -> Resource {
-  let merged = self.attributes.copy()
-  for attribute in other.attributes {
-    match merged.search_by(existing => existing.key == attribute.key) {
-      Some(index) => merged[index] = attribute
-      None => merged.push(attribute)
+  { attributes: merge_attributes(self.attributes, other.attributes), }
+}
+
+///|
+fn merge_attributes(
+  base : Array[OtlpAttribute],
+  overrides : Array[OtlpAttribute],
+) -> Array[OtlpAttribute] {
+  let latest : Map[String, OtlpAttribute] = Map([])
+  for layer in [base, overrides] {
+    for attribute in layer {
+      latest[attribute.key] = attribute
     }
   }
-  { attributes: merged, }
+  latest.values().collect()
 }

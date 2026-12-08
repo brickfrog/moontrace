@@ -12,11 +12,11 @@ pub let default_duration_buckets_ms : Array[UInt64]
 
 pub let default_histogram_bounds : Array[Double]
 
-pub fn meter(name? : String, version? : String, clock? : () -> UInt64) -> Meter
+pub fn meter(name? : String, version? : String, clock? : () -> UInt64, max_series? : Int32) -> Meter
 
 pub fn metrics_to_otlp_json(Array[MetricData], resource? : @otlp.Resource, scope? : @otlp.InstrumentationScope) -> @json.Json
 
-pub fn span_metrics(buckets_ms? : Array[UInt64]) -> SpanMetrics
+pub fn span_metrics(buckets_ms? : Array[UInt64], max_series? : Int32) -> SpanMetrics
 
 // Errors
 
@@ -25,10 +25,12 @@ pub struct Counter {
   // private fields
 }
 pub fn Counter::add(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
+pub fn Counter::dropped(Self) -> Int64
 
 pub struct Histogram {
   // private fields
 }
+pub fn Histogram::dropped(Self) -> Int64
 pub fn Histogram::record(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
 
 pub struct Meter {
@@ -70,6 +72,7 @@ pub(all) struct MetricPoint {
 pub struct SpanMetrics {
   // private fields
 }
+pub fn SpanMetrics::dropped(Self) -> Int64
 pub fn SpanMetrics::observer(Self) -> @moontrace.SpanLifecycleObserver
 pub fn SpanMetrics::record(Self, @moontrace.Span) -> Unit
 pub fn SpanMetrics::reset(Self) -> Unit
@@ -92,6 +95,7 @@ pub struct UpDownCounter {
   // private fields
 }
 pub fn UpDownCounter::add(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
+pub fn UpDownCounter::dropped(Self) -> Int64
 
 // Type aliases
 

@@ -112,10 +112,7 @@ pub fn resource(
       value: StringVal(service_version),
     })
   }
-  for attribute in attributes {
-    resource_attributes.push(attribute)
-  }
-  { attributes: resource_attributes, }
+  { attributes: merge_attributes(resource_attributes, attributes), }
 }
 
 ///|
@@ -124,7 +121,7 @@ pub fn instrumentation_scope(
   version~ : String = "",
   attributes~ : Array[OtlpAttribute] = [],
 ) -> InstrumentationScope {
-  { name, version, attributes: attributes.copy(), }
+  { name, version, attributes: merge_attributes([], attributes), }
 }
 
 // Convert OtlpValue to Json

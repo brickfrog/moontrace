@@ -24,39 +24,52 @@ Tests and deterministic applications can inject `rand=fn() { ... }`.
 ## Fixed-Window Rate Limiting
 
 ```moonbit
-let limited = @moontrace.rate_limiter(
+let limited = @moontrace.rate_limiter_ms(
   @json.subscriber(),
   100,
-  1_000_000_000UL,
+  1_000UL,
 )
 @moontrace.set_subscriber(limited.subscriber())
 
 println("kept=\{limited.kept()} dropped=\{limited.dropped()}")
 ```
 
-`rate_limiter` keeps at most `limit` events per fixed `window_ns`. The default
-clock is `@env.now`; tests can inject `clock=fn() { ... }` to advance windows
-deterministically.
+`rate_limiter_ms` keeps at most `limit` events per fixed `window_ms`. The default
+clock is `@env.now`. Both the window and injected clock readings use
+milliseconds. A window of `1_000UL` reopens after one second.
 
 ## Burst Sampling
 
 ```moonbit
-let burst = @moontrace.burst_sampler(
+let burst = @moontrace.burst_sampler_ms(
   @json.subscriber(),
   10,              // keep the first 10 per key in each window
   100,             // then every 100th
-  1_000_000_000UL, // one-second windows
+  1_000UL, // one-second windows
 )
 @moontrace.set_subscriber(burst.subscriber())
 ```
 
-`burst_sampler` limits repeated log lines without silencing them entirely, like
+`burst_sampler_ms` limits repeated log lines without silencing them entirely, like
 zap's `Initial`/`Thereafter` sampler. The default key is the event's level and
 message; pass `key=fn(event) { ... }` to group differently. `thereafter = 0`
 drops everything past `first` until the window resets. Counts live in a fixed
 number of hash buckets (`buckets=4096` by default), so memory stays bounded;
 keys that share a bucket share a count. `kept()` and `dropped()` report totals,
 and `clock=` makes windows deterministic in tests.
+
+### Migrating existing samplers
+
+`rate_limiter` and `burst_sampler` are deprecated. Their default clock now
+converts milliseconds to nanoseconds to match their original window parameter.
+An injected clock on either legacy constructor continues to use the same units
+as its window, with nanosecond precision available.
+
+To migrate a one-second nanosecond window, change `1_000_000_000UL` to
+`1_000UL` and use the corresponding `_ms` constructor. Convert any custom
+nanosecond clock to milliseconds too. If you already passed millisecond values
+to compensate for the old default clock, keep those values and switch the
+constructor name. A zero window on the new constructors lasts one millisecond.
 
 ## Breadcrumbs
 
@@ -153,7 +166,7 @@ let sampled = @moontrace.trace_sampler(
   @moontrace.redact(@json.subscriber()),
   0.20,
 )
-let limited = @moontrace.rate_limiter(sampled.subscriber(), 500, 1_000_000_000UL)
+let limited = @moontrace.rate_limiter_ms(sampled.subscriber(), 500, 1_000UL)
 
 @moontrace.set_subscriber(@moontrace.compose([
   limited.subscriber(),

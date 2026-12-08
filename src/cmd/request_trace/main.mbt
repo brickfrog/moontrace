@@ -86,7 +86,6 @@ async fn request(
 }
 
 ///|
-#cfg(any(target="native", target="js"))
 async fn main {
   let first = context(
     "00-11111111111111111111111111111111-1111111111111111-01", "vendor=one",
@@ -141,13 +140,5 @@ async fn main {
   )
   println(
     "managed export: 2 delivered batches, 0 pending bytes; no real telemetry sent",
-  )
-}
-
-///|
-#cfg(not(any(target="native", target="js")))
-fn main {
-  println(
-    "Run this synthetic request example with --target native or --target js",
   )
 }

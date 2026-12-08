@@ -23,6 +23,8 @@ priv struct SpanSeries {
 pub struct SpanMetrics {
   priv bounds : Array[UInt64]
   priv series : Map[String, SpanSeries]
+  priv max_series : Int32
+  priv mut dropped : Int64
 }
 
 ///|
@@ -46,14 +48,17 @@ pub(all) struct SpanSeriesSnapshot {
 
 ///|
 /// Create span-derived metrics. `buckets_ms` are histogram upper bounds in
-/// milliseconds; they are sorted and de-duplicated.
+/// milliseconds. The first `max_series` distinct (name, kind) pairs are
+/// retained. Each span with another pair increments `dropped()`. A
+/// nonpositive limit drops all spans.
 pub fn span_metrics(
   buckets_ms~ : Array[UInt64] = default_duration_buckets_ms,
+  max_series~ : Int32 = DEFAULT_MAX_SERIES,
 ) -> SpanMetrics {
   let bounds = buckets_ms.copy()
   bounds.sort()
   bounds.dedup()
-  { bounds, series: Map([]), }
+  { bounds, series: Map([]), max_series: max_series.max(0), dropped: 0L, }
 }
 
 ///|
@@ -65,6 +70,10 @@ pub fn SpanMetrics::record(self : SpanMetrics, span : @moontrace.Span) -> Unit {
   let key = "\{span.kind}\u{0}\{span.name}"
   let series = match self.series.get(key) {
     Some(series) => series
+    None if self.series.length() >= self.max_series => {
+      self.dropped += 1L
+      return
+    }
     None => {
       let created : SpanSeries = {
         name: span.name,
@@ -150,9 +159,16 @@ fn lexical_compare(a : String, b : String) -> Int32 {
 }
 
 ///|
-/// Discard all series.
+/// Spans dropped because the series limit was reached since the last reset.
+pub fn SpanMetrics::dropped(self : SpanMetrics) -> Int64 {
+  self.dropped
+}
+
+///|
+/// Discard all series and clear the dropped span count.
 pub fn SpanMetrics::reset(self : SpanMetrics) -> Unit {
   self.series.clear()
+  self.dropped = 0L
 }
 
 ///|

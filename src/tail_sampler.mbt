@@ -300,7 +300,7 @@ pub fn TailSampler::subscriber(
       Some(id) =>
         match self.pending.get(id) {
           Some(trace) => {
-            trace.events.push({ ..event, fields: event.fields.copy(), })
+            trace.events.push(event.snapshot())
             if trace.events.length() >= self.max_events_per_trace {
               self.decide(id, true)
             }

@@ -95,22 +95,51 @@ pub(all) struct RateLimiter {
 }
 
 ///|
-pub fn rate_limiter(
+/// A fixed-window rate limiter with a millisecond clock.
+pub struct RateLimiterMs {
+  priv limiter : RateLimiter
+}
+
+///|
+/// Keep at most `limit` events per fixed window. Both `window_ms` and
+/// readings from `clock` use milliseconds. A zero window lasts one millisecond.
+pub fn rate_limiter_ms(
   inner : (Event) -> Unit,
   limit : Int32,
-  window_ns : UInt64,
+  window_ms : UInt64,
   clock~ : () -> UInt64 = @env.now,
+) -> RateLimiterMs {
+  { limiter: rate_limiter_ticks(inner, limit, window_ms, clock), }
+}
+
+///|
+pub fn RateLimiterMs::subscriber(self : RateLimiterMs) -> (Event) -> Unit {
+  self.limiter.subscriber()
+}
+
+///|
+pub fn RateLimiterMs::kept(self : RateLimiterMs) -> Int32 {
+  self.limiter.kept()
+}
+
+///|
+pub fn RateLimiterMs::dropped(self : RateLimiterMs) -> Int32 {
+  self.limiter.dropped()
+}
+
+///|
+/// Compare windows directly in the clock's units, preserving the full UInt64
+/// range. Only the legacy nanosecond constructor exposes the raw state.
+fn rate_limiter_ticks(
+  inner : (Event) -> Unit,
+  limit : Int32,
+  window : UInt64,
+  clock : () -> UInt64,
 ) -> RateLimiter {
   {
     inner,
-    limit: match limit < 0 {
-      true => 0
-      false => limit
-    },
-    window_ns: match window_ns == 0UL {
-      true => 1UL
-      false => window_ns
-    },
+    limit: limit.max(0),
+    window_ns: window.max(1UL),
     clock,
     window_start: clock(),
     count: 0,
@@ -123,10 +152,10 @@ pub fn rate_limiter(
 fn should_reset_window(
   now : UInt64,
   window_start : UInt64,
-  window_ns : UInt64,
+  window : UInt64,
 ) -> Bool {
   match now >= window_start {
-    true => now - window_start >= window_ns
+    true => now - window_start >= window
     false => false
   }
 }

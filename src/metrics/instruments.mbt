@@ -1,4 +1,7 @@
 ///|
+const DEFAULT_MAX_SERIES : Int32 = 2000
+
+///|
 /// The kind of a collected metric.
 pub(all) enum MetricKind {
   /// A monotonic sum from a `Counter`.
@@ -53,6 +56,8 @@ priv struct InstrumentState {
   kind : MetricKind
   bounds : Array[Double]
   points : Map[String, PointState]
+  max_series : Int32
+  mut dropped : Int64
 }
 
 ///|
@@ -63,19 +68,31 @@ pub struct Meter {
   priv version : String
   priv clock : () -> UInt64
   priv start_time_ms : UInt64
+  priv max_series : Int32
   priv instruments : Array[InstrumentState]
 }
 
 ///|
 /// Create a meter. `name` and `version` become the OTLP instrumentation
 /// scope. `clock` returns milliseconds since the Unix epoch; the meter's
-/// creation time is the start of every cumulative series.
+/// creation time is the start of every cumulative series. Each instrument
+/// retains the first `max_series` distinct attribute sets. Subsequent
+/// measurements for other sets increment that instrument's `dropped()`.
+/// A nonpositive limit drops all measurements.
 pub fn meter(
   name~ : String = "moontrace",
   version~ : String = "",
   clock~ : () -> UInt64 = @env.now,
+  max_series~ : Int32 = DEFAULT_MAX_SERIES,
 ) -> Meter {
-  { name, version, clock, start_time_ms: clock(), instruments: [], }
+  {
+    name,
+    version,
+    clock,
+    start_time_ms: clock(),
+    max_series: max_series.max(0),
+    instruments: [],
+  }
 }
 
 ///|
@@ -112,6 +129,8 @@ fn Meter::register(
     kind,
     bounds,
     points: Map([]),
+    max_series: self.max_series,
+    dropped: 0L,
   }
   self.instruments.push(state)
   state
@@ -164,26 +183,6 @@ pub fn Meter::histogram(
 }
 
 ///|
-/// Recursively copy JSON containers so stored series and snapshots never share
-/// mutable data with callers.
-fn copy_json(value : Json) -> Json {
-  match value {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each((key, inner) => copied.set(key, copy_json(inner)))
-      Json(copied)
-    }
-    Array(items) => Json(items.map(copy_json))
-    other => other
-  }
-}
-
-///|
-fn copy_fields(fields : Array[@moontrace.Field]) -> Array[@moontrace.Field] {
-  fields.map(field => { key: field.key, value: copy_json(field.value), })
-}
-
-///|
 /// A stable key for an attribute set: sorted `key=json` pairs, last value per
 /// key winning.
 fn attribute_set(
@@ -198,7 +197,7 @@ fn attribute_set(
     value: latest.get(key).unwrap(),
   })
   let id = normalized
-    .map(field => "\{field.key}=\{field.value.stringify()}")
+    .map(field => "\{Json(field.key).stringify()}=\{field.value.stringify()}")
     .join("\u{0}")
   (id, normalized)
 }
@@ -207,13 +206,17 @@ fn attribute_set(
 fn InstrumentState::point(
   self : InstrumentState,
   attributes : Array[@moontrace.Field],
-) -> PointState {
+) -> PointState? {
   let (id, normalized) = attribute_set(attributes)
   match self.points.get(id) {
-    Some(point) => point
+    Some(point) => Some(point)
+    None if self.points.length() >= self.max_series => {
+      self.dropped += 1L
+      None
+    }
     None => {
       let point : PointState = {
-        attributes: copy_fields(normalized),
+        attributes: normalized.map(@moontrace.Field::snapshot),
         value: 0.0,
         count: 0L,
         min: 0.0,
@@ -228,7 +231,7 @@ fn InstrumentState::point(
         ),
       }
       self.points.set(id, point)
-      point
+      Some(point)
     }
   }
 }
@@ -244,8 +247,9 @@ pub fn Counter::add(
   if !(value >= 0.0) {
     return
   }
-  let point = self.state.point(attributes)
-  point.value += value
+  if self.state.point(attributes) is Some(point) {
+    point.value += value
+  }
 }
 
 ///|
@@ -258,8 +262,9 @@ pub fn UpDownCounter::add(
   if value != value {
     return
   }
-  let point = self.state.point(attributes)
-  point.value += value
+  if self.state.point(attributes) is Some(point) {
+    point.value += value
+  }
 }
 
 ///|
@@ -272,7 +277,7 @@ pub fn Histogram::record(
   if value != value {
     return
   }
-  let point = self.state.point(attributes)
+  guard self.state.point(attributes) is Some(point) else { return }
   if point.count == 0L || value < point.min {
     point.min = value
   }
@@ -289,6 +294,24 @@ pub fn Histogram::record(
 }
 
 ///|
+/// Measurements dropped because this instrument reached its series limit.
+pub fn Counter::dropped(self : Counter) -> Int64 {
+  self.state.dropped
+}
+
+///|
+/// Measurements dropped because this instrument reached its series limit.
+pub fn UpDownCounter::dropped(self : UpDownCounter) -> Int64 {
+  self.state.dropped
+}
+
+///|
+/// Measurements dropped because this instrument reached its series limit.
+pub fn Histogram::dropped(self : Histogram) -> Int64 {
+  self.state.dropped
+}
+
+///|
 /// Cumulative snapshots of every instrument, in creation order, with data
 /// points sorted by attribute set. Instruments with no recordings are
 /// included with no points.
@@ -300,7 +323,7 @@ pub fn Meter::collect(self : Meter) -> Array[MetricData] {
     let points = ids.map(id => {
       let point = state.points.get(id).unwrap()
       MetricPoint::{
-        attributes: copy_fields(point.attributes),
+        attributes: point.attributes.map(@moontrace.Field::snapshot),
         value: point.value,
         count: point.count,
         min: point.min,

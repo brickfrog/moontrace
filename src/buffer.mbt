@@ -13,7 +13,7 @@ pub fn buffer(inner : (Event) -> Unit, capacity~ : Int32 = 10) -> EventBuffer {
 ///|
 pub fn EventBuffer::subscriber(self : EventBuffer) -> (Event) -> Unit {
   fn(event) {
-    self.events.push(event)
+    self.events.push(event.snapshot())
     if self.events.length() >= self.capacity {
       self.flush()
     }

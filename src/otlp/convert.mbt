@@ -55,26 +55,33 @@ pub fn event_to_log_record(
   event : @moontrace.Event,
   limits~ : OtlpLimits = otlp_limits(),
 ) -> OtlpLogRecord {
-  let trace_id = match event_string_field(event, "trace_id") {
-    Some(value) =>
+  let values = attribute_values(event.fields)
+  let trace_id = match values.get("trace_id") {
+    Some(String(value)) =>
       match @moontrace.TraceId::parse(value) {
         Ok(_) => value
         Err(_) => ""
       }
-    None => ""
+    _ => ""
   }
-  let span_id = match (trace_id, event_string_field(event, "span_id")) {
-    ("", _) | (_, None) => ""
-    (_, Some(value)) =>
+  let span_id = match (trace_id, values.get("span_id")) {
+    ("", _) => ""
+    (_, Some(String(value))) =>
       match @moontrace.SpanId::parse(value) {
         Ok(_) => value
         Err(_) => ""
       }
+    _ => ""
   }
-  let (attributes, dropped_attributes_count) = limit_attributes(
-    log_record_attributes(event),
-    limits,
-  )
+  if !event.file.is_empty() {
+    if !values.contains("code.file.path") {
+      values["code.file.path"] = Json(event.file)
+    }
+    if !values.contains("code.line.number") {
+      values["code.line.number"] = Json(event.line)
+    }
+  }
+  let (attributes, dropped_attributes_count) = limit_attributes(values, limits)
   {
     time_unix_nano: milliseconds_to_nanoseconds(event.timestamp),
     severity_number: level_to_severity(event.level),
@@ -85,43 +92,6 @@ pub fn event_to_log_record(
     span_id,
     dropped_attributes_count,
   }
-}
-
-///|
-/// Event fields plus OpenTelemetry `code.file.path` and `code.line.number`
-/// when the event carries a call-site location. A field with either key wins
-/// over the captured location so OTLP attribute keys stay unique.
-fn log_record_attributes(event : @moontrace.Event) -> Array[OtlpAttribute] {
-  let attributes = event.fields.map(fn(f) { field_to_attribute(f) })
-  if !event.file.is_empty() {
-    let has_field = key => event.fields.iter().any(f => f.key == key)
-    if !has_field("code.file.path") {
-      attributes.push({ key: "code.file.path", value: StringVal(event.file), })
-    }
-    if !has_field("code.line.number") {
-      attributes.push({
-        key: "code.line.number",
-        value: IntVal(event.line.to_int64()),
-      })
-    }
-  }
-  attributes
-}
-
-///|
-/// Return the last string value for `key`; span-associated events append
-/// their protected correlation fields after caller fields.
-fn event_string_field(event : @moontrace.Event, key : String) -> String? {
-  let mut found = None
-  for field in event.fields {
-    if field.key == key {
-      match field.value {
-        String(value) => found = Some(value)
-        _ => ()
-      }
-    }
-  }
-  found
 }
 
 // Wrap log records in OTLP resourceLogs envelope

@@ -1,3 +1,4 @@
+#cfg(any(target="native", target="js"))
 import {
   "brickfrog/moontrace",
   "brickfrog/moontrace/otlp/transport",
@@ -5,3 +6,10 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+options(
+  targets: {
+    "main.mbt": [ "native", "js" ],
+    "fallback.mbt": [ "not", "native", "js" ],
+  },
+)

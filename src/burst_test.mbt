@@ -18,7 +18,7 @@ fn burst_event(
 ///|
 test "burst sampler keeps first N then every Mth per key" {
   let seen : Array[String] = []
-  let sampler = @moontrace.burst_sampler(
+  let sampler = @moontrace.burst_sampler_ms(
     event => seen.push(event.message),
     2,
     3,
@@ -45,7 +45,7 @@ test "burst sampler keeps first N then every Mth per key" {
 test "burst sampler resets counts each window" {
   let mut now = 0UL
   let seen : Array[String] = []
-  let sampler = @moontrace.burst_sampler(
+  let sampler = @moontrace.burst_sampler_ms(
     event => seen.push(event.message),
     1,
     0,
@@ -68,7 +68,7 @@ test "burst sampler resets counts each window" {
 ///|
 test "burst sampler keys default to level and message" {
   let seen : Array[@moontrace.Level] = []
-  let sampler = @moontrace.burst_sampler(
+  let sampler = @moontrace.burst_sampler_ms(
     event => seen.push(event.level),
     1,
     0,
@@ -85,7 +85,7 @@ test "burst sampler keys default to level and message" {
 ///|
 test "burst sampler accepts a custom key and bounded buckets" {
   let seen : Array[String] = []
-  let sampler = @moontrace.burst_sampler(
+  let sampler = @moontrace.burst_sampler_ms(
     event => seen.push(event.message),
     1,
     0,

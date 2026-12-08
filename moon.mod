@@ -1,6 +1,6 @@
 name = "brickfrog/moontrace"
 
-version = "0.19.1"
+version = "0.20.0"
 
 import {
   "moonbitlang/async@0.22.5",
