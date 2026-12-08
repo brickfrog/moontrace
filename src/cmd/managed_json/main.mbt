@@ -17,7 +17,6 @@ impl @transport.OtlpHttpClient for DemoClient with fn post(
 }
 
 ///|
-#cfg(any(target="native", target="js"))
 async fn main {
   let client = DemoClient::{ requests: 0, }
   let tx = @transport.transport(client, "http://synthetic.invalid")
@@ -40,10 +39,4 @@ async fn main {
     println("pending bytes after shutdown: \{stopped.pending_bytes}")
   })
   println("synthetic HTTP calls: \{client.requests}")
-}
-
-///|
-#cfg(not(any(target="native", target="js")))
-fn main {
-  println("Run the managed JSON example with --target native or --target js")
 }

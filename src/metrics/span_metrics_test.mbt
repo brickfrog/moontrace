@@ -107,3 +107,41 @@ test "level-disabled spans are not counted; unleveled spans always are" {
   })
   assert_eq(metrics.snapshot().map(s => s.name), ["plain"])
 }
+
+///|
+test "span series limits keep admitted pairs and reset frees the slots" {
+  let metrics = @metrics.span_metrics(max_series=1)
+  let client = timed_span("GET /users/{id}", 5UL, kind=@moontrace.Client)
+  let server = timed_span("GET /users/{id}", 20UL, kind=@moontrace.Server)
+  metrics.record(client)
+  metrics.record(server)
+  metrics.record(server)
+  metrics.record(client)
+  assert_eq(metrics.snapshot().map(s => (s.count, s.duration_sum_ms)), [
+    (2L, 10UL),
+  ])
+  assert_eq(metrics.dropped(), 2L)
+  metrics.reset()
+  metrics.record(server)
+  assert_eq(metrics.dropped(), 0L)
+  assert_eq(metrics.snapshot().map(s => s.duration_sum_ms), [20UL])
+  let empty = @metrics.span_metrics(max_series=-1)
+  empty.record(client)
+  assert_eq(empty.snapshot().length(), 0)
+  assert_eq(empty.dropped(), 1L)
+}
+
+///|
+test "default cardinality limits bound cumulative storage" {
+  let meter = @metrics.meter()
+  let counter = meter.counter("requests")
+  let spans = @metrics.span_metrics()
+  for i in 0..<2001 {
+    counter.add(1.0, attributes=[@moontrace.field("id", i)])
+    spans.record(timed_span(i.to_string(), 1UL))
+  }
+  assert_eq(meter.collect()[0].points.length(), 2000)
+  assert_eq(spans.snapshot().length(), 2000)
+  assert_eq(counter.dropped(), 1L)
+  assert_eq(spans.dropped(), 1L)
+}

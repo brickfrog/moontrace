@@ -17,7 +17,7 @@ pub struct QueuedSubscriber {
 ///|
 /// Wrap an async `sink` that receives batches of events.
 ///
-/// `subscriber()` never blocks: it copies the event and enqueues it, or drops
+/// `subscriber()` never blocks: it snapshots the event and its nested JSON, or drops
 /// and counts it when `capacity` events are already waiting or the queue is
 /// shutting down. Spawn `run()` in your task group to deliver batches of up to
 /// `max_batch` events. `flush()` waits for every event accepted before the
@@ -57,8 +57,7 @@ pub fn QueuedSubscriber::subscriber(
       self.dropped += 1L
       return
     }
-    let copy = { ..event, fields: event.fields.copy(), }
-    let accepted = self.queue.try_put(copy) catch { _ => false }
+    let accepted = self.queue.try_put(event.snapshot()) catch { _ => false }
     if accepted {
       self.enqueued += 1L
     } else {

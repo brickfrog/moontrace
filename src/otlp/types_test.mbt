@@ -255,3 +255,18 @@ test "otlp instrumentation scope to_json includes version and attributes" {
   assert_eq(attributes.length(), 1)
   assert_otlp_attribute_string(attributes, "scope.role", "test")
 }
+
+///|
+test "resource and scope constructors resolve attribute overrides in place" {
+  let attributes : Array[@otlp.OtlpAttribute] = [
+    { key: "route", value: StringVal("/old"), },
+    { key: "service.name", value: StringVal("checkout"), },
+    { key: "route", value: StringVal("/new"), },
+  ]
+  let resource = @otlp.resource(service_name="initial", attributes~)
+  assert_eq(resource.attributes.map(a => a.key), ["service.name", "route"])
+  assert_true(resource.attributes[0].value is StringVal("checkout"))
+  let scope = @otlp.instrumentation_scope(attributes~)
+  assert_eq(scope.attributes.map(a => a.key), ["route", "service.name"])
+  assert_true(scope.attributes[0].value is StringVal("/new"))
+}

@@ -108,3 +108,20 @@ test "explicit code attributes win over the captured location" {
     attributes[0].value is StringVal(path) && path == "generated/model.mbt",
   )
 }
+
+///|
+test "correlation promotion uses the winning attribute even when it is not a string" {
+  let s = @moontrace.span("ids")
+  let captured : Array[@moontrace.Event] = []
+  @moontrace.with_subscriber(e => captured.push(e), () => {
+    @moontrace.info("outside", fields=[
+      @moontrace.field("trace_id", s.trace_id),
+      @moontrace.field("span_id", s.span_id),
+      @moontrace.field("trace_id", 0),
+    ])
+  })
+  let record = @otlp.event_to_log_record(captured[0])
+  assert_eq(record.trace_id, "")
+  assert_eq(record.span_id, "")
+  assert_true(record.attributes[0].value is IntVal(0L))
+}

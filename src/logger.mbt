@@ -8,19 +8,6 @@ pub struct Logger {
 }
 
 ///|
-fn copy_logger_json(value : Json) -> Json {
-  match value {
-    Array(values) => Json(values.map(copy_logger_json))
-    Object(values) => {
-      let result : Map[String, Json] = Map([])
-      values.each(fn(key, value) { result.set(key, copy_logger_json(value)) })
-      Json(result)
-    }
-    _ => value
-  }
-}
-
-///|
 // Keep the first occurrence's position, but the last occurrence's value.
 // Copy JSON containers as well as the field array to isolate bound state.
 fn merge_logger_fields(
@@ -31,10 +18,7 @@ fn merge_logger_fields(
   let positions : Map[String, Int32] = Map([])
   for layer in [base, overrides] {
     for field in layer {
-      let copied = Field::{
-        key: field.key,
-        value: copy_logger_json(field.value),
-      }
+      let copied = field.snapshot()
       match positions.get(field.key) {
         Some(index) => result[index] = copied
         None => {
@@ -134,11 +118,14 @@ pub fn Logger::event(
     return
   }
   let fields = merge_logger_fields(self.bound_fields, fields)
-  match self.associated_span {
-    Some(span) =>
-      dispatch_in_span_from_source(span, level, msg, fields, source, loc)
-    None => dispatch_from_source(level, msg, fields, source, loc)
-  }
+  dispatch_from_source(
+    level,
+    msg,
+    fields,
+    source,
+    loc,
+    span?=self.associated_span,
+  )
 }
 
 ///|

@@ -107,3 +107,51 @@ test "value length limits count characters, not UTF-16 code units" {
   assert_true(otlp.attributes[0].value is StringVal("😀😀"))
   assert_true(otlp.attributes[1].value is StringVal("a😀b"))
 }
+
+///|
+test "attribute limits keep the latest value at each key's first position" {
+  let fields = [
+    @moontrace.field("phase", "start"),
+    @moontrace.field("other", 1),
+  ]
+  let span = @moontrace.span("work", fields~)
+  span.record("phase", "done")
+  span.add_event("transition", fields=span.fields)
+  span.link(@moontrace.span("related"), fields=span.fields)
+  let event = @moontrace.Event::{
+    level: @moontrace.Info,
+    message: "",
+    fields: span.fields,
+    timestamp: 0UL,
+    source: "",
+    file: "",
+    line: 0,
+  }
+  for limit in [0, 1, 2, 10] {
+    let limits = @otlp.otlp_limits(attribute_count=limit)
+    let converted = @otlp.span_to_otlp(span, limits~)
+    let log = @otlp.event_to_log_record(event, limits~)
+    for
+      (attributes, dropped) in [
+        (converted.attributes, converted.dropped_attributes_count),
+        (
+          converted.events[0].attributes,
+          converted.events[0].dropped_attributes_count,
+        ),
+        (
+          converted.links[0].attributes,
+          converted.links[0].dropped_attributes_count,
+        ),
+        (log.attributes, log.dropped_attributes_count),
+      ] {
+      assert_eq(
+        attributes.map(a => a.key),
+        ["phase", "other"][:limit.min(2)].to_owned(),
+      )
+      assert_eq(dropped, 2 - limit.min(2))
+      if limit > 0 {
+        assert_true(attributes[0].value is StringVal("done"))
+      }
+    }
+  }
+}

@@ -106,7 +106,7 @@ test "ratio sampler clamps zero and one edges" {
 test "rate limiter keeps limit per fixed window then resets" {
   let captured : Array[@moontrace.Event] = []
   let mut now = 100UL
-  let limiter = @moontrace.rate_limiter(
+  let limiter = @moontrace.rate_limiter_ms(
     fn(event) { captured.push(event) },
     2,
     10UL,
@@ -132,7 +132,7 @@ test "rate limiter keeps limit per fixed window then resets" {
 test "rate limiter clamps negative limit to zero and zero window to one" {
   let captured : Array[@moontrace.Event] = []
   let mut now = 100UL
-  let limiter = @moontrace.rate_limiter(
+  let limiter = @moontrace.rate_limiter_ms(
     fn(event) { captured.push(event) },
     -5,
     0UL,
@@ -150,7 +150,7 @@ test "rate limiter clamps negative limit to zero and zero window to one" {
 
   let window_output : Array[@moontrace.Event] = []
   let mut window_now = 200UL
-  let zero_window = @moontrace.rate_limiter(
+  let zero_window = @moontrace.rate_limiter_ms(
     fn(event) { window_output.push(event) },
     1,
     0UL,
@@ -300,4 +300,49 @@ test "samplers compose with compose and redact layers" {
   assert_eq(sampler.dropped(), 0)
   assert_sample_field(sampled[0], "user", Json("ada"))
   assert_sample_field(sampled[0], "password", Json("[REDACTED]"))
+}
+
+///|
+#warnings("-deprecated")
+test "one-second sampler windows use the documented clock units" {
+  let origin = 40_000UL
+  let mut elapsed_ms = 0UL
+  let clock_ms = () => origin + elapsed_ms
+  let clock_ns = () => (origin + elapsed_ms) * 1_000_000UL
+  let passed : Array[String] = []
+  let keep = (e : @moontrace.Event) => passed.push(e.message)
+  let subscribers = [
+    @moontrace.rate_limiter_ms(keep, 1, 1_000UL, clock=clock_ms).subscriber(),
+    @moontrace.burst_sampler_ms(keep, 1, 0, 1_000UL, clock=clock_ms).subscriber(),
+    @moontrace.rate_limiter(keep, 1, 1_000_000_000UL, clock=clock_ns).subscriber(),
+    @moontrace.burst_sampler(keep, 1, 0, 1_000_000_000UL, clock=clock_ns).subscriber(),
+  ]
+  for (at, count) in [(0UL, 4), (999UL, 4), (1_000UL, 8)] {
+    elapsed_ms = at
+    for sub in subscribers {
+      sub(sample_test_event("repeat"))
+    }
+    assert_eq(passed.length(), count)
+  }
+}
+
+///|
+#warnings("-deprecated")
+async test "default sampler clocks reset a one-second window" {
+  let passed : Array[String] = []
+  let keep = (e : @moontrace.Event) => passed.push(e.message)
+  let subscribers = [
+    @moontrace.rate_limiter_ms(keep, 1, 1_000UL).subscriber(),
+    @moontrace.burst_sampler_ms(keep, 1, 0, 1_000UL).subscriber(),
+    @moontrace.rate_limiter(keep, 1, 1_000_000_000UL).subscriber(),
+    @moontrace.burst_sampler(keep, 1, 0, 1_000_000_000UL).subscriber(),
+  ]
+  for sub in subscribers {
+    sub(sample_test_event("repeat"))
+  }
+  @async.sleep(1050)
+  for sub in subscribers {
+    sub(sample_test_event("repeat"))
+  }
+  assert_eq(passed.length(), 8)
 }

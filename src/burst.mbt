@@ -1,11 +1,11 @@
 ///|
 /// Keeps the first `first` events per key in each window, then every
-/// `thereafter`-th event for that key. Built by `burst_sampler`.
+/// `thereafter`-th event for that key. Built by `burst_sampler_ms`.
 pub struct BurstSampler {
   priv inner : (Event) -> Unit
   priv first : Int32
   priv thereafter : Int32
-  priv window_ns : UInt64
+  priv window : UInt64
   priv key : (Event) -> String
   priv clock : () -> UInt64
   priv counts : FixedArray[Int32]
@@ -24,19 +24,32 @@ pub fn burst_key_level_message(event : Event) -> String {
 ///|
 /// Burst sampling in the style of zap's `Initial`/`Thereafter` sampler.
 ///
-/// Within each fixed window of `window_ns`, the first `first` events with the
-/// same `key` pass through; after that, every `thereafter`-th one does, and
+/// Within each `window_ms` period, the first `first` events with the same
+/// `key` pass through. After that, every `thereafter`-th one does, and
 /// `thereafter = 0` drops the rest of the window. Counts are kept in `buckets`
 /// hash buckets, so memory is bounded; keys sharing a bucket share a count.
-/// `clock` defaults to `@env.now` and can be injected for tests.
-pub fn burst_sampler(
+/// Both the window and the injected clock use milliseconds.
+pub fn burst_sampler_ms(
   inner : (Event) -> Unit,
   first : Int32,
   thereafter : Int32,
-  window_ns : UInt64,
+  window_ms : UInt64,
   key~ : (Event) -> String = burst_key_level_message,
   buckets~ : Int32 = 4096,
   clock~ : () -> UInt64 = @env.now,
+) -> BurstSampler {
+  burst_sampler_ticks(inner, first, thereafter, window_ms, key, buckets, clock)
+}
+
+///|
+fn burst_sampler_ticks(
+  inner : (Event) -> Unit,
+  first : Int32,
+  thereafter : Int32,
+  window : UInt64,
+  key : (Event) -> String,
+  buckets : Int32,
+  clock : () -> UInt64,
 ) -> BurstSampler {
   {
     inner,
@@ -50,11 +63,7 @@ pub fn burst_sampler(
     } else {
       thereafter
     },
-    window_ns: if window_ns == 0UL {
-      1UL
-    } else {
-      window_ns
-    },
+    window: window.max(1UL),
     key,
     clock,
     counts: FixedArray::make(if buckets < 1 { 1 } else { buckets }, 0),
@@ -67,7 +76,7 @@ pub fn burst_sampler(
 ///|
 fn BurstSampler::admit(self : BurstSampler, event : Event) -> Bool {
   let now = (self.clock)()
-  if should_reset_window(now, self.window_start, self.window_ns) {
+  if should_reset_window(now, self.window_start, self.window) {
     self.window_start = now
     self.counts.fill(0)
   }
@@ -161,7 +170,7 @@ pub fn Breadcrumbs::subscriber(self : Breadcrumbs) -> (Event) -> Unit {
 ///|
 fn Breadcrumbs::hold(self : Breadcrumbs, event : Event) -> Unit {
   let capacity = self.ring.length()
-  let held = Some({ ..event, fields: event.fields.copy(), })
+  let held = Some(event.snapshot())
   if self.len < capacity {
     self.ring[(self.start + self.len) % capacity] = held
     self.len = self.len + 1

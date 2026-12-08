@@ -286,3 +286,29 @@ test "span observer coexists with event subscriber" {
   assert_eq(events[0], "span.enter coexist")
   assert_eq(events[1], "span.exit coexist")
 }
+
+///|
+test "recorded fields are isolated from the live span and each observer" {
+  @moontrace.with_trace_state(() => {
+    let snapshots : Array[Json] = []
+    let mutate = @moontrace.span_lifecycle_observer(on_recorded=(span, field) => {
+      if field.value is Array(items) {
+        items.push(Json("observer"))
+      }
+      snapshots.push(span.fields[0].value)
+    })
+    let seen : Array[Json] = []
+    let observe = @moontrace.span_lifecycle_observer(on_recorded=(_, field) => {
+      seen.push(field.value)
+    })
+    for
+      observer in [mutate, @moontrace.compose_span_observers([mutate, observe])] {
+      @moontrace.set_span_observer(observer)
+      let span = @moontrace.span("record")
+      span.record("tags", ["original"])
+      assert_eq(span.fields[0].value, Json(["original"]))
+    }
+    assert_eq(seen, [Json(["original"])])
+    assert_eq(snapshots, [Json(["original"]), Json(["original"])])
+  })
+}

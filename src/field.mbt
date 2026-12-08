@@ -21,3 +21,22 @@ pub fn[T : ToJson] field(key : String, value : T) -> Field {
 pub fn fields(pairs : Array[(String, Json)]) -> Array[Field] {
   pairs.map(fn(pair) { { key: pair.0, value: pair.1, } })
 }
+
+///|
+fn snapshot_json(value : Json) -> Json {
+  match value {
+    Array(values) => Json(values.map(snapshot_json))
+    Object(values) => {
+      let result : Map[String, Json] = Map([])
+      values.each(fn(key, value) { result.set(key, snapshot_json(value)) })
+      Json(result)
+    }
+    _ => value
+  }
+}
+
+///|
+/// Copy this field, including every nested JSON object and array.
+pub fn Field::snapshot(self : Field) -> Field {
+  { ..self, value: snapshot_json(self.value), }
+}

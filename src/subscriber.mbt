@@ -21,11 +21,7 @@ pub fn map_events(
   transform : (Event) -> Event?,
 ) -> (Event) -> Unit {
   fn(event) {
-    let fields = event.fields.map(field => Field::{
-      key: field.key,
-      value: copy_logger_json(field.value),
-    })
-    match transform({ ..event, fields, }) {
+    match transform(event.snapshot()) {
       Some(mapped) => inner(mapped)
       None => ()
     }

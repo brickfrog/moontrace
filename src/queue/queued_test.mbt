@@ -97,13 +97,21 @@ async test "a raising sink counts the batch as failed and the worker continues" 
 
 ///|
 async test "queued events keep a copy of their fields" {
-  let seen : Array[Int32] = []
-  let q = @queue.queued(batch => batch.each(e => seen.push(e.fields.length())))
-  let fields = [@moontrace.field("k", 1)]
+  let seen : Array[Json] = []
+  let q = @queue.queued(batch => {
+    batch.each(e => seen.push(@moontrace.fields_to_json(e.fields)))
+  })
+  let tags : Json = ["before"]
+  let payload = Map([("tags", tags)])
+  let fields = [@moontrace.field("payload", Json(payload))]
   q.subscriber()(queue_event("m", fields~))
   fields.push(@moontrace.field("late", 2))
+  payload["extra"] = Json(true)
+  if tags is Array(items) {
+    items.push(Json("after"))
+  }
   q.flush()
-  assert_eq(seen, [1])
+  assert_eq(seen, [{ "payload": { "tags": ["before"] } }])
 }
 
 ///|

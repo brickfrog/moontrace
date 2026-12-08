@@ -11,6 +11,12 @@ pub(all) struct Event {
 }
 
 ///|
+/// Copy an event for deferred delivery, including nested JSON in its fields.
+pub fn Event::snapshot(self : Event) -> Event {
+  { ..self, fields: self.fields.map(Field::snapshot), }
+}
+
+///|
 let global_subscriber : Ref[((Event) -> Unit)?] = { val: None, }
 
 ///|
@@ -126,12 +132,26 @@ fn dispatch_from_source(
   fields : Array[Field],
   source : String,
   loc : SourceLoc,
+  span? : Span,
+  templated~ : Bool = false,
 ) -> Unit {
   let (file, line) = extract_file_line(loc)
+  let fields = match span {
+    Some(span) => merge_fields(span_event_fields(span, fields))
+    None => merge_fields(fields)
+  }
+  let (message, fields) = if templated {
+    let inputs = fields.filter(f => f.key != "message_template")
+    let message = render_template(msg, inputs)
+    inputs.push(field("message_template", msg))
+    (message, inputs)
+  } else {
+    (msg, fields)
+  }
   dispatch(Event::{
     level,
-    message: msg,
-    fields: merge_fields(fields),
+    message,
+    fields,
     timestamp: @env.now(),
     source,
     file,
@@ -170,29 +190,7 @@ fn emit_in_span_with_loc(
   if !should_log_module(source, level) {
     return
   }
-  dispatch_in_span_from_source(span, level, msg, fields, source, loc)
-}
-
-///|
-/// Build and dispatch a span-associated event that has already passed filtering.
-fn dispatch_in_span_from_source(
-  span : Span,
-  level : Level,
-  msg : String,
-  fields : Array[Field],
-  source : String,
-  loc : SourceLoc,
-) -> Unit {
-  let (file, line) = extract_file_line(loc)
-  dispatch(Event::{
-    level,
-    message: msg,
-    fields: merge_fields(span_event_fields(span, fields)),
-    timestamp: @env.now(),
-    source,
-    file,
-    line,
-  })
+  dispatch_from_source(level, msg, fields, source, loc, span~)
 }
 
 ///|

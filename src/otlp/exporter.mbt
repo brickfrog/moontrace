@@ -129,7 +129,7 @@ fn link_to_otlp(link : @moontrace.SpanLink, limits : OtlpLimits) -> OtlpLink? {
     @moontrace.SpanChildOf => None
     _ => {
       let (attributes, dropped) = limit_attributes(
-        link.fields.map(fn(f) { field_to_attribute(f) }),
+        attribute_values(link.fields),
         limits,
       )
       Some({
@@ -173,7 +173,7 @@ pub fn span_to_otlp(
     SpanError => 2
   }
   let (attributes, dropped_attributes_count) = limit_attributes(
-    span.fields.map(fn(f) { field_to_attribute(f) }),
+    attribute_values(span.fields),
     limits,
   )
   let (events, dropped_events_count) = limit_items(
@@ -196,7 +196,7 @@ pub fn span_to_otlp(
     attributes,
     events: events.map(event => {
       let (attributes, dropped) = limit_attributes(
-        event.fields.map(field_to_attribute),
+        attribute_values(event.fields),
         limits,
       )
       OtlpSpanEvent::{

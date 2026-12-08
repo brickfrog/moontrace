@@ -1,7 +1,8 @@
 ///|
 /// OpenTelemetry span and log record limits applied by `span_to_otlp` and
 /// `event_to_log_record`. Items past a count limit are dropped (the first ones
-/// are kept) and counted in the matching `dropped_*_count` field. With
+/// are kept) and counted in the matching `dropped_*_count` field. Attribute
+/// limits count distinct keys after resolving updates in place. With
 /// `attribute_value_length`, longer string values, including strings inside
 /// array values, are truncated to that many characters.
 pub(all) struct OtlpLimits {
@@ -49,22 +50,35 @@ fn truncate_value(value : OtlpValue, max_length : Int32?) -> OtlpValue {
 }
 
 ///|
-/// Keep the first `limits.attribute_count` attributes, truncating values, and
-/// return them with the number dropped.
+/// Last value wins. Updating an existing key preserves its insertion order.
+fn attribute_values(fields : Array[@moontrace.Field]) -> Map[String, Json] {
+  let values : Map[String, Json] = Map([])
+  for field in fields {
+    values[field.key] = field.value
+  }
+  values
+}
+
+///|
+/// Apply limits to distinct keys and convert only the retained values.
 fn limit_attributes(
-  attributes : Array[OtlpAttribute],
+  values : Map[String, Json],
   limits : OtlpLimits,
 ) -> (Array[OtlpAttribute], Int32) {
-  let kept = if attributes.length() > limits.attribute_count {
-    attributes[0:limits.attribute_count].to_owned()
-  } else {
-    attributes
+  let kept : Array[OtlpAttribute] = []
+  for key, value in values {
+    if kept.length() >= limits.attribute_count {
+      break
+    }
+    kept.push({
+      key,
+      value: truncate_value(
+        json_to_otlp_value(value),
+        limits.attribute_value_length,
+      ),
+    })
   }
-  let kept = kept.map(attribute => OtlpAttribute::{
-    key: attribute.key,
-    value: truncate_value(attribute.value, limits.attribute_value_length),
-  })
-  (kept, attributes.length() - kept.length())
+  (kept, values.length() - kept.length())
 }
 
 ///|

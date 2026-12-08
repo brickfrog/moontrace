@@ -30,24 +30,14 @@ pub(all) struct SpanLifecycleObserver {
 let global_span_observer : Ref[SpanLifecycleObserver?] = { val: None, }
 
 ///|
-/// Copy fields and their nested JSON so delivered observations stay isolated
-/// from later span changes and from other observers.
-fn snapshot_fields(fields : Array[Field]) -> Array[Field] {
-  fields.map(field => Field::{
-    key: field.key,
-    value: copy_logger_json(field.value),
-  })
-}
-
-///|
 fn span_snapshot(span : Span) -> Span {
   {
     name: span.name,
-    fields: snapshot_fields(span.fields),
+    fields: span.fields.map(Field::snapshot),
     links: span.links.map(fn(link) { link_snapshot(link) }),
     events: span.events.map(event => {
       ..event,
-      fields: snapshot_fields(event.fields),
+      fields: event.fields.map(Field::snapshot),
     }),
     trace_id: span.trace_id,
     span_id: span.span_id,
@@ -71,7 +61,7 @@ fn link_snapshot(link : SpanLink) -> SpanLink {
     trace_id: link.trace_id,
     span_id: link.span_id,
     kind: link.kind,
-    fields: snapshot_fields(link.fields),
+    fields: link.fields.map(Field::snapshot),
     trace_state: link.trace_state,
   }
 }
@@ -110,7 +100,7 @@ pub fn compose_span_observers(
     },
     on_recorded=fn(span, field) {
       observers.each(fn(observer) {
-        (observer.on_recorded)(span_snapshot(span), field)
+        (observer.on_recorded)(span_snapshot(span), field.snapshot())
       })
     },
     on_exited=fn(span) {
@@ -272,7 +262,8 @@ fn notify_span_entered(span : Span) -> Unit {
 ///|
 fn notify_span_recorded(span : Span, field : Field) -> Unit {
   match observer_for(span) {
-    Some(observer) => (observer.on_recorded)(span_snapshot(span), field)
+    Some(observer) =>
+      (observer.on_recorded)(span_snapshot(span), field.snapshot())
     None => ()
   }
 }

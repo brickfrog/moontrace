@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Use `rate_limiter_ms` and `burst_sampler_ms` with millisecond windows and clocks. The deprecated constructors now convert their default clock to nanoseconds. See the [sampling migration guide](docs/sampling.md#migrating-existing-samplers).
+- Template rendering uses effective event fields, including global context and span IDs. The redaction subscriber recognizes the reserved string field `message_template` and renders from sanitized fields.
+- Recorded span fields and events held for later delivery now snapshot nested JSON.
+- OTLP conversion resolves duplicate attributes before applying limits. The last value occupies the key's original position.
+- Meters now retain up to 2,000 attribute sets per instrument, and span metrics retain up to 2,000 name/kind pairs. Configure either with `max_series` and inspect `dropped()` for the number of rejected measurements or spans.
+
 ## [0.19.1] - 2026-11-26
 
 ### Changed
