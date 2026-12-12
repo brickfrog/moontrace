@@ -159,3 +159,21 @@ test "attribute names containing separators still count as distinct series" {
   assert_eq(c.dropped(), 1L)
   assert_eq(meter.collect()[0].points[0].value, 1.0)
 }
+
+///|
+test "series keys ignore nested object order but preserve array order" {
+  let m = @metrics.meter(max_series=1)
+  let c = m.counter("c")
+  let a : Json = [{ "b": 2, "a": 1 }, 3]
+  let b : Json = [{ "a": 1, "b": 2 }, 3]
+  assert_eq(a, b)
+  c.add(1.0, attributes=[@moontrace.field("context", a)])
+  c.add(1.0, attributes=[@moontrace.field("context", b)])
+  let point = m.collect()[0].points[0]
+  assert_eq((point.value, c.dropped()), (2.0, 0L))
+  assert_eq(point.attributes[0].value.stringify(), a.stringify())
+  c.add(1.0, attributes=[
+    @moontrace.field("context", ([3, { "a": 1, "b": 2 }] : Json)),
+  ])
+  assert_eq(c.dropped(), 1L)
+}

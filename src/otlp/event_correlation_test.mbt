@@ -125,3 +125,41 @@ test "correlation promotion uses the winning attribute even when it is not a str
   assert_eq(record.span_id, "")
   assert_true(record.attributes[0].value is IntVal(0L))
 }
+
+///|
+test "sampler and exporter agree about duplicate trace IDs" {
+  let first = "11111111111111111111111111111111"
+  let last = "22222222222222222222222222222222"
+  assert_true(@moontrace.should_sample_trace(first, 0.5))
+  assert_false(@moontrace.should_sample_trace(last, 0.5))
+  let seen : Array[String] = []
+  let sampler = @moontrace.trace_sampler(
+    e => seen.push(@otlp.event_to_log_record(e).trace_id),
+    0.5,
+  )
+  @moontrace.with_subscriber(sampler.subscriber(), () => {
+    @moontrace.info("duplicate", fields=[
+      @moontrace.field("trace_id", first),
+      @moontrace.field("trace_id", last),
+    ])
+  })
+  assert_eq(seen, [])
+}
+
+///|
+test "a final invalid trace ID clears both sampling and OTLP correlation" {
+  let seen : Array[String] = []
+  let sampler = @moontrace.trace_sampler(
+    e => seen.push(@otlp.event_to_log_record(e).trace_id),
+    0.0,
+  )
+  @moontrace.with_subscriber(sampler.subscriber(), () => {
+    for invalid in [Json(0), Json("invalid")] {
+      @moontrace.info("uncorrelated", fields=[
+        @moontrace.field("trace_id", "11111111111111111111111111111111"),
+        @moontrace.field("trace_id", invalid),
+      ])
+    }
+  })
+  assert_eq(seen, ["", ""])
+}

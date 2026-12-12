@@ -4,6 +4,8 @@
 pub struct QueuedSubscriber {
   priv sink : async (Array[@moontrace.Event]) -> Unit
   priv queue : @aqueue.Queue[@moontrace.Event]
+  priv capacity : Int32
+  priv mut waiting : Int32
   priv max_batch : Int32
   priv mut enqueued : Int64
   priv mut delivered : Int64
@@ -30,14 +32,13 @@ pub fn queued(
   capacity~ : Int32 = 1024,
   max_batch~ : Int32 = 128,
 ) -> QueuedSubscriber {
+  let capacity = capacity.max(1)
   {
     sink,
-    queue: @aqueue.Queue(kind=Blocking(if capacity < 1 { 1 } else { capacity })),
-    max_batch: if max_batch < 1 {
-      1
-    } else {
-      max_batch
-    },
+    queue: @aqueue.Queue(kind=Blocking(capacity)),
+    capacity,
+    waiting: 0,
+    max_batch: max_batch.max(1),
     enqueued: 0L,
     delivered: 0L,
     failed: 0L,
@@ -53,12 +54,15 @@ pub fn QueuedSubscriber::subscriber(
   self : QueuedSubscriber,
 ) -> (@moontrace.Event) -> Unit {
   event => {
-    if self.closing {
+    // Count accepted events until a consumer owns their batch, including
+    // a direct handoff to a worker that has not resumed yet.
+    if self.closing || self.waiting >= self.capacity {
       self.dropped += 1L
       return
     }
     let accepted = self.queue.try_put(event.snapshot()) catch { _ => false }
     if accepted {
+      self.waiting += 1
       self.enqueued += 1L
     } else {
       self.dropped += 1L
@@ -108,6 +112,7 @@ fn QueuedSubscriber::take_batch(
       None => break
     }
   }
+  self.waiting -= batch.length()
   batch
 }
 
@@ -119,9 +124,6 @@ async fn QueuedSubscriber::deliver(
   self : QueuedSubscriber,
   batch : Array[@moontrace.Event],
 ) -> Unit {
-  while self.in_flight {
-    @async.pause()
-  }
   self.in_flight = true
   let count = batch.length().to_int64()
   let mut settled = false
@@ -152,6 +154,12 @@ pub async fn QueuedSubscriber::run(self : QueuedSubscriber) -> Unit {
   self.worker_running = true
   defer {
     self.worker_running = false
+  }
+  // A caller-side flush may already own the sink. Wait before removing
+  // anything so cancellation leaves the next batch available to another
+  // consumer. worker_running prevents any new caller-side deliveries.
+  while self.in_flight {
+    @async.pause()
   }
   while true {
     let first = self.queue.get() catch {

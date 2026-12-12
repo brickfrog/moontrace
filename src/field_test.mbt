@@ -68,3 +68,21 @@ test "fields_to_json converts fields to object json" {
   assert_true(str.contains("\"tool\":\"fork\""))
   assert_true(str.contains("\"count\":2"))
 }
+
+///|
+test "snapshots traverse deep arrays and objects without recursion" {
+  let leaf : Json = ["before"]
+  let mut value = leaf
+  for _ in 0..<5_000 {
+    value = Json::array([Json::object(Map([("node", value)]))])
+  }
+  let mut copied = @moontrace.field("deep", value).snapshot().value
+  if leaf is Array(items) {
+    items.push(Json("after"))
+  }
+  for _ in 0..<5_000 {
+    guard copied is Array([Object(members)]) else { fail("missing nesting") }
+    copied = members["node"]
+  }
+  assert_eq(copied, Json(["before"]))
+}

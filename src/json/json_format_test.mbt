@@ -119,3 +119,18 @@ test "event_json flatten never drops distinct fields" {
     "{\"level\":\"WARN\",\"fields.level\":\"m\",\"timestamp\":\"1774708303903\",\"source\":\"brickfrog/app\",\"fields.fields.level\":\"b\"}",
   )
 }
+
+///|
+test "trace ID promotion respects the final value for each key" {
+  let event = json_format_event(fields=[
+    @moontrace.field("trace_id", "old"),
+    @moontrace.field("span_id", 0),
+    @moontrace.field("trace_id", 42),
+    @moontrace.field("span_id", "new"),
+  ])
+  let json = @json.event_json(event, trace_ids=true)
+  guard json is Object(record) else { fail("expected object") }
+  assert_false(record.contains("trace_id"))
+  assert_eq(record.get("span_id"), Some(Json("new")))
+  assert_eq(record.get("fields"), Some({ "trace_id": 42 }))
+}

@@ -189,3 +189,38 @@ test "templates use effective global, logger and protected correlation fields" {
   })
   assert_eq(messages, ["east 2 \{span.trace_id} {message_template}"])
 }
+
+///|
+test "a malformed duplicate template cannot restore an unredacted message" {
+  let seen : Array[String] = []
+  let redact = @moontrace.redact(e => seen.push(e.message))
+  @moontrace.with_subscriber(
+    @moontrace.map_events(redact, e => {
+      e.fields.push(@moontrace.field("message_template", 0))
+      Some(e)
+    }),
+    () => {
+      @moontrace.log_template(@moontrace.Info, "received {token}", fields=[
+        @moontrace.field("token", "private"),
+      ])
+    },
+  )
+  assert_eq(seen, ["received [REDACTED]"])
+}
+
+///|
+test "malformed template metadata alone suppresses the original body" {
+  for mode in [@moontrace.Redact, @moontrace.Drop] {
+    let seen : Array[String] = []
+    let redact = @moontrace.redact(
+      e => seen.push(e.message),
+      policy=@moontrace.redaction_policy(mode~),
+    )
+    @moontrace.with_subscriber(redact, () => {
+      @moontrace.info("previously rendered private data", fields=[
+        @moontrace.field("message_template", 0),
+      ])
+    })
+    assert_eq(seen, [if mode == @moontrace.Redact { "[REDACTED]" } else { "" }])
+  }
+}

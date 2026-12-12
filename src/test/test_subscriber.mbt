@@ -285,16 +285,11 @@ pub fn LifecycleQuery::with_recorded_field(
 }
 
 ///|
-fn event_snapshot(event : @moontrace.Event) -> @moontrace.Event {
-  { ..event, fields: event.fields.copy(), }
-}
-
-///|
 fn TestSubscriber::capture_event(
   self : TestSubscriber,
   event : @moontrace.Event,
 ) -> Unit {
-  let snapshot = event_snapshot(event)
+  let snapshot = event.snapshot()
   let index = self.records.length()
   self.events.push(snapshot)
   self.records.push({ index, event: Some(snapshot), lifecycle: None, })

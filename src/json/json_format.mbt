@@ -105,21 +105,27 @@ fn promote_trace_ids(
   record : Map[String, Json],
   keys : JsonKeys,
 ) -> Array[@moontrace.Field] {
-  let remaining : Array[@moontrace.Field] = []
-  let mut trace_id : String? = None
-  let mut span_id : String? = None
+  let mut trace_id : Json? = None
+  let mut span_id : Json? = None
   for field in fields {
-    match (field.key, field.value) {
-      ("trace_id", String(value)) => trace_id = Some(value)
-      ("span_id", String(value)) => span_id = Some(value)
-      _ => remaining.push(field)
+    match field.key {
+      "trace_id" => trace_id = Some(field.value)
+      "span_id" => span_id = Some(field.value)
+      _ => ()
     }
   }
-  if trace_id is Some(value) {
+  if trace_id is Some(String(value)) {
     record.set(keys.trace_id, Json(value))
   }
-  if span_id is Some(value) {
+  if span_id is Some(String(value)) {
     record.set(keys.span_id, Json(value))
   }
-  remaining
+  // Remove every occurrence of a promoted key, including stale non-strings.
+  fields.filter(field => {
+    match field.key {
+      "trace_id" => !(trace_id is Some(String(_)))
+      "span_id" => !(span_id is Some(String(_)))
+      _ => true
+    }
+  })
 }

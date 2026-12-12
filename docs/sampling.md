@@ -97,8 +97,10 @@ let traced = @moontrace.trace_sampler(@json.subscriber(), 0.25)
 
 `trace_sampler` reads the event's `"trace_id"` field, which span-correlated
 events carry automatically, and uses deterministic head sampling for that trace
-ID. Events without a `"trace_id"` field pass through unchanged. The pure
-predicate is available directly:
+ID. The trace sampler, tail sampler, and OTLP use `Event::trace_id()`.
+The final `trace_id` field must be a nonzero, 32-character lowercase hex
+string. Missing or invalid IDs leave the event uncorrelated, so both samplers
+pass it through. The pure predicate is available directly:
 
 ```moonbit
 let keep = @moontrace.should_sample_trace(trace_id, 0.25)
@@ -199,7 +201,16 @@ whether the decision was forced). Kept traces reach the inner observer as
 completed spans, through `on_closed` only, which suits exporters built on
 `completed_span_observer`. Events carrying a pending trace's `trace_id` are
 held and forwarded only if it is kept. Events for recently dropped traces are
-discarded, and events without a trace pass straight through.
+discarded, and events without a trace pass straight through. Each buffered
+event retains the subscriber that accepted it, including its redaction policy.
+
+Install the observer before creating spans. A forced decision applies to
+remaining spans and new children while the trace is open and the decision
+is cached. Once all observed spans close, a new span with the same trace ID
+starts a fresh decision.
+The sampler remembers the last `max_traces` decisions. It ignores a close
+without a pending trace or cached decision, including after eviction or when
+the observer missed the start of the trace.
 
 `tail_policy(keep_errors?, min_duration_ms?, ratio?)` keeps errors by default,
 optionally slow traces, and a deterministic ratio of the rest; any

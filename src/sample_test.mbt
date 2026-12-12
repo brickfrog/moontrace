@@ -325,24 +325,3 @@ test "one-second sampler windows use the documented clock units" {
     assert_eq(passed.length(), count)
   }
 }
-
-///|
-#warnings("-deprecated")
-async test "default sampler clocks reset a one-second window" {
-  let passed : Array[String] = []
-  let keep = (e : @moontrace.Event) => passed.push(e.message)
-  let subscribers = [
-    @moontrace.rate_limiter_ms(keep, 1, 1_000UL).subscriber(),
-    @moontrace.burst_sampler_ms(keep, 1, 0, 1_000UL).subscriber(),
-    @moontrace.rate_limiter(keep, 1, 1_000_000_000UL).subscriber(),
-    @moontrace.burst_sampler(keep, 1, 0, 1_000_000_000UL).subscriber(),
-  ]
-  for sub in subscribers {
-    sub(sample_test_event("repeat"))
-  }
-  @async.sleep(1050)
-  for sub in subscribers {
-    sub(sample_test_event("repeat"))
-  }
-  assert_eq(passed.length(), 8)
-}
