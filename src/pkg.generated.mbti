@@ -331,6 +331,7 @@ pub fn Event::format(Self, color? : Bool, location? : Bool) -> String
 pub fn Event::snapshot(Self) -> Self
 pub fn Event::to_json(Self) -> @json.Json
 pub fn Event::to_string(Self) -> String
+pub fn Event::trace_id(Self) -> TraceId?
 pub impl Show for Event
 
 pub(all) struct EventBuffer {

@@ -733,7 +733,7 @@ s.exit()
 exp.shutdown()  // stop accepting new events, then flush buffered records
 ```
 
-`span_observer()` captures completed spans when they close, without parsing `span.enter` / `span.exit` trace messages or calling `add_span` manually. Manual `add_span(@otlp.span_to_otlp(s))` remains available for spans collected outside the global observer path. The OTLP package handles format conversion, resource attributes, instrumentation scope metadata, span flags, links, and span events such as recorded exceptions. Nested JSON field values become OTLP `arrayValue` and `kvlistValue` attributes rather than strings. Conversion applies OpenTelemetry's limits: at most 128 attributes, events, and links per item by default, with the rest dropped and reported as `droppedAttributesCount`, `droppedEventsCount`, and `droppedLinksCount`. Pass `limits=@otlp.otlp_limits(attribute_count=..., attribute_value_length=..., ...)` to `span_to_otlp` or `event_to_log_record` to tighten them; `attribute_value_length` truncates long strings, including strings inside arrays. Log records carry the event's call site as `code.file.path` and `code.line.number` attributes.
+`span_observer()` captures completed spans when they close, without parsing `span.enter` / `span.exit` trace messages or calling `add_span` manually. Manual `add_span(@otlp.span_to_otlp(s))` remains available for spans collected outside the global observer path. The OTLP package handles format conversion, resource attributes, instrumentation scope metadata, span flags, links, and span events such as recorded exceptions. Nested JSON field values become OTLP `arrayValue` and `kvlistValue` attributes rather than strings. Conversion applies OpenTelemetry's limits: at most 128 attributes, events, and links per item by default, with the rest dropped and reported as `droppedAttributesCount`, `droppedEventsCount`, and `droppedLinksCount`. Pass `limits=@otlp.otlp_limits(attribute_count=..., attribute_value_length=..., ...)` to `span_to_otlp` or `event_to_log_record` to tighten them; `attribute_value_length` truncates long strings, including strings nested in arrays and objects. Keys keep their original names. Log records carry the event's call site as `code.file.path` and `code.line.number` attributes.
 
 Log, span, span-event, and span-link attributes keep the last value for a key
 in its first position. Limits count distinct keys. Updating a recorded attribute
@@ -923,7 +923,8 @@ by `enrich` or `map_events`.
 
 `brickfrog/moontrace/test` captures events and span lifecycle for assertions.
 `@test.capture(fn)` runs a closure with a fresh capturing subscriber and
-returns its events; `TestSubscriber` adds query-based assertions such as
+returns its events. Captured fields include a snapshot of nested arrays and
+objects at emission time. `TestSubscriber` adds query-based assertions such as
 `assert_event`, `assert_no_event`, and `assert_events_ordered`:
 
 ```moonbit
@@ -969,6 +970,11 @@ let traced = @moontrace.trace_sampler(limited.subscriber(), 0.25)
 
 `ratio_sampler`, `rate_limiter_ms`, `burst_sampler_ms`, and `trace_sampler` each expose `subscriber()`, `kept()`, and `dropped()`. `burst_sampler_ms(inner, first, thereafter, window_ms)` keeps the first `first` events per level and message in each window, then every `thereafter`-th. `breadcrumbs(inner, capacity=50)` holds recent events below Error and forwards them only when an error arrives, giving each error its lead-up context. `should_sample_trace(trace_id, ratio)` is available when you need the deterministic trace sampling decision without installing a subscriber.
 
+`Event::trace_id()` returns the validated ID used by trace sampling, tail
+sampling, and OTLP log correlation. The last `trace_id` field wins. An invalid
+or non-string final value clears correlation, and uncorrelated events pass
+through both samplers.
+
 Spans are sampled when they are created. The default sampler samples root spans, and child spans follow their parent. To sample a fraction of new traces while honoring incoming decisions:
 
 ```moonbit
@@ -984,9 +990,12 @@ Unsampled spans keep their IDs and propagate the cleared sampled flag through `t
 For `log_template(Info, "received {token}", ...)`, the default redactor
 delivers `received [REDACTED]`. Drop mode removes the field and leaves the
 unresolved `{token}` in the message. A string `message_template` field tells
-the redactor to render from the sanitized event fields. If the policy also
-redacts that field, the entire message becomes the placeholder. Dropping that
-field produces an empty message. Keep the template field until redaction has
+the redactor to render from the sanitized event fields. With duplicate metadata,
+the last string template wins. If metadata exists but none of it is a string,
+the redactor suppresses the body using the policy's placeholder or an empty
+string in drop mode. A policy that masks the template field replaces the
+entire message with the placeholder. Dropping the field produces an empty
+message. Keep the template field until redaction has
 run. If a transform removes it earlier, the redactor receives an ordinary
 message and any previously interpolated values stay in that text.
 Plain messages and template literals pass through as text, so keep credentials
@@ -1048,6 +1057,8 @@ let payload = meter.to_otlp_json(resource=@otlp.resource(service_name="checkout"
 ```
 
 Each instrument retains the first 2,000 distinct attribute sets by default.
+Object member order is ignored at every depth when identifying a series.
+Array order matters.
 `meter(max_series=...)` sets the limit per instrument. A nonpositive limit
 disables retention. Keep attribute values bounded, for example by using route
 templates and keeping request IDs in trace fields. After the limit is reached,
@@ -1183,11 +1194,13 @@ pub async fn ship_logs(send : async (Array[@moontrace.Event]) -> Unit) -> Unit {
 `subscriber()` snapshots the field array and its nested JSON before returning.
 The sink sees the values as they were at enqueue time. The synchronous event
 buffer, breadcrumbs, and tail sampler also snapshot events they hold for later
-delivery. A full or closing queue counts each refused event as a drop. `run()` delivers batches of up to `max_batch`
-events; a batch whose sink raises counts toward `failed()` and the worker
-continues. `flush()` waits for everything accepted so far, and `shutdown()`
-also stops intake and ends the worker; both drain in the calling task when no
-worker is running. `enqueued()`, `delivered()`, `failed()`, and `dropped()`
+delivery. A full or closing queue counts each refused event as a drop before
+copying its fields. `run()` delivers batches of up to `max_batch` events. A
+batch whose sink raises or is cancelled counts toward `failed()`. Cancelling
+a worker while a caller is flushing leaves waiting batches in the queue.
+`flush()` waits for everything accepted so far, and `shutdown()` also stops
+intake and ends the worker. Both drain in the calling task when no worker
+is running. `enqueued()`, `delivered()`, `failed()`, and `dropped()`
 report totals.
 
 ## Performance

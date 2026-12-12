@@ -231,19 +231,6 @@ pub fn sample_trace_decision(
 }
 
 ///|
-fn trace_id_field(event : Event) -> String? {
-  for field in event.fields {
-    if field.key == "trace_id" {
-      match field.value {
-        String(trace_id) => return Some(trace_id)
-        _ => ()
-      }
-    }
-  }
-  None
-}
-
-///|
 pub(all) struct TraceSampler {
   inner : (Event) -> Unit
   ratio : Double
@@ -259,9 +246,9 @@ pub fn trace_sampler(inner : (Event) -> Unit, ratio : Double) -> TraceSampler {
 ///|
 pub fn TraceSampler::subscriber(self : TraceSampler) -> (Event) -> Unit {
   fn(event) {
-    match trace_id_field(event) {
+    match event.trace_id() {
       Some(trace_id) =>
-        match should_sample_trace(trace_id, self.ratio) {
+        match should_sample_trace(trace_id.to_string(), self.ratio) {
           true => {
             self.kept = self.kept + 1
             (self.inner)(event)

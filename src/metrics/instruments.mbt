@@ -184,7 +184,7 @@ pub fn Meter::histogram(
 
 ///|
 /// A stable key for an attribute set: sorted `key=json` pairs, last value per
-/// key winning.
+/// key winning. Sort object members at every depth, preserving array order.
 fn attribute_set(
   attributes : Array[@moontrace.Field],
 ) -> (String, Array[@moontrace.Field]) {
@@ -197,7 +197,10 @@ fn attribute_set(
     value: latest.get(key).unwrap(),
   })
   let id = normalized
-    .map(field => "\{Json(field.key).stringify()}=\{field.value.stringify()}")
+    .map(field => {
+      let value = @json_tree.copy(field.value, sort_keys=true)
+      "\{Json(field.key).stringify()}=\{value.stringify()}"
+    })
     .join("\u{0}")
   (id, normalized)
 }

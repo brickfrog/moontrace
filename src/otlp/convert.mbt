@@ -56,13 +56,9 @@ pub fn event_to_log_record(
   limits~ : OtlpLimits = otlp_limits(),
 ) -> OtlpLogRecord {
   let values = attribute_values(event.fields)
-  let trace_id = match values.get("trace_id") {
-    Some(String(value)) =>
-      match @moontrace.TraceId::parse(value) {
-        Ok(_) => value
-        Err(_) => ""
-      }
-    _ => ""
+  let trace_id = match event.trace_id() {
+    Some(id) => id.to_string()
+    None => ""
   }
   let span_id = match (trace_id, values.get("span_id")) {
     ("", _) => ""

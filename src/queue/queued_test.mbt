@@ -170,3 +170,93 @@ async test "flush stops at its target while producers keep logging" {
   assert_true(q.delivered() >= 1L)
   assert_true(q.enqueued() > q.delivered())
 }
+
+///|
+test "a saturated queue refuses a deeply nested event" {
+  let q = @queue.queued(_ => (), capacity=1)
+  let sub = q.subscriber()
+  sub(queue_event("first"))
+  let mut x = Json(1)
+  for _ in 0..<10_000 {
+    x = Json([x])
+  }
+  sub(queue_event("dropped", fields=[@moontrace.field("x", x)]))
+  assert_eq(q.dropped(), 1L)
+}
+
+///|
+async test "cancelling a worker during a caller flush leaves the next batch queued" {
+  @async.with_timeout(1000, () => {
+    let seen : Array[String] = []
+    let finish = Ref(false)
+    let q = @queue.queued(
+      batch => {
+        seen.push(batch[0].message)
+        while !finish.val {
+          @async.pause()
+        }
+      },
+      max_batch=1,
+    )
+    q.subscriber()(queue_event("a"))
+    @async.with_task_group(group => {
+      group.spawn_bg(() => q.flush())
+      while seen.is_empty() {
+        @async.pause()
+      }
+      q.subscriber()(queue_event("b"))
+      let worker = group.spawn(() => q.run())
+      @async.pause()
+      worker.cancel()
+      worker.wait() catch {
+        @async.WaitedTaskAlreadyCancelled => ()
+        error => raise error
+      }
+      finish.val = true
+      q.shutdown()
+    })
+    assert_eq(seen, ["a", "b"])
+    assert_eq((q.enqueued(), q.delivered(), q.failed()), (2L, 2L, 0L))
+  })
+}
+
+///|
+async test "cancellation inside the sink settles only its batch and restores capacity" {
+  @async.with_timeout(1000, () => {
+    let seen : Array[String] = []
+    let q = @queue.queued(
+      batch => {
+        seen.push(batch[0].message)
+        if batch[0].message == "active" {
+          @async.sleep(10_000)
+        }
+      },
+      capacity=1,
+      max_batch=1,
+    )
+    let send = q.subscriber()
+    @async.with_task_group(group => {
+      let worker = group.spawn(() => q.run())
+      @async.pause()
+      send(queue_event("active"))
+      while seen.is_empty() {
+        @async.pause()
+      }
+      send(queue_event("waiting"))
+      send(queue_event("full"))
+      worker.cancel()
+      worker.wait() catch {
+        @async.WaitedTaskAlreadyCancelled => ()
+        error => raise error
+      }
+      q.flush()
+      send(queue_event("after flush"))
+      q.shutdown()
+    })
+    assert_eq(seen, ["active", "waiting", "after flush"])
+    assert_eq(
+      (q.enqueued(), q.delivered(), q.failed(), q.dropped()),
+      (3L, 2L, 1L, 1L),
+    )
+  })
+}

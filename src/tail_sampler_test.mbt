@@ -165,6 +165,7 @@ test "the per-trace event buffer is bounded" {
       busy.info("e\{i}")
     }
     // The third event forced a keep decision; later events pass straight on.
+    busy.exit()
     assert_eq(forced, [true])
     assert_eq(events, ["e0", "e1", "e2", "e3", "e4"])
   })
@@ -219,4 +220,105 @@ test "policies see span snapshots, not the replayed spans" {
   assert_eq(delivered.length(), 1)
   assert_eq(delivered[0].status, @moontrace.Unset)
   assert_eq(delivered[0].fields.length(), 0)
+}
+
+///|
+test "a forced drop survives a subsequent error at close" {
+  let seen : Array[String] = []
+  let tail = @moontrace.tail_sampler(
+    @moontrace.completed_span_observer(s => seen.push(s.name)),
+    max_events_per_trace=1,
+  )
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_span_observer(tail.observer())
+    @moontrace.set_min_level(@moontrace.Info)
+    @moontrace.set_subscriber(tail.subscriber(_ => ()))
+    let s = @moontrace.span("late")
+    s.enter()
+    s.info("force a decision")
+    assert_eq(tail.dropped(), 1L)
+    s.record_error("failure")
+    s.exit()
+  })
+  assert_eq((tail.kept(), tail.dropped(), seen), (0L, 1L, []))
+}
+
+///|
+test "each buffered event keeps its original subscriber and redaction policy" {
+  let (tail, _) = tail_fixture(policy=_ => true)
+  let a : Array[String] = []
+  let b : Array[String] = []
+  let first = tail.subscriber(@moontrace.redact(e => a.push(e.message)))
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_min_level(@moontrace.Info)
+    @moontrace.set_span_observer(tail.observer())
+    @moontrace.set_subscriber(first)
+    let s = @moontrace.span("send")
+    s.enter()
+    @moontrace.log_template(@moontrace.Info, "{token}", span=s, fields=[
+      @moontrace.field("token", "private"),
+    ])
+    @moontrace.set_subscriber(tail.subscriber(e => b.push(e.message)))
+    s.info("second")
+    s.exit()
+  })
+  assert_eq((a, b), (["[REDACTED]"], ["second"]))
+}
+
+///|
+test "a forced keep includes later children until all open spans close" {
+  let (tail, delivered) = tail_fixture(policy=summary => summary.forced)
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_span_observer(tail.observer())
+    let root = @moontrace.span("root")
+    root.enter()
+    tail.flush()
+    let child = @moontrace.child_span(root, "child")
+    child.enter()
+    root.exit()
+    child.exit()
+    let late = @moontrace.child_span(root, "late")
+    late.enter()
+    late.exit()
+  })
+  assert_eq(delivered, ["root", "child"])
+  assert_eq((tail.kept(), tail.dropped(), tail.forced()), (1L, 1L, 1L))
+}
+
+///|
+test "evicting a forced decision cannot reopen the trace on close" {
+  let (tail, delivered) = tail_fixture(max_traces=1)
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_span_observer(tail.observer())
+    let root = @moontrace.span("late error")
+    root.enter()
+    tail.flush()
+    let other = @moontrace.span("other")
+    other.enter()
+    other.exit()
+    root.record_error("too late")
+    root.exit()
+  })
+  assert_eq((tail.kept(), tail.dropped(), delivered), (0L, 2L, []))
+}
+
+///|
+test "invalid final trace IDs bypass a pending trace" {
+  let (tail, _) = tail_fixture()
+  let seen : Array[String] = []
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_min_level(@moontrace.Info)
+    @moontrace.set_span_observer(tail.observer())
+    @moontrace.set_subscriber(tail.subscriber(e => seen.push(e.message)))
+    let root = @moontrace.span("drop")
+    root.enter()
+    for value in [Json(0), Json("invalid")] {
+      @moontrace.info("outside", fields=[
+        @moontrace.field("trace_id", root.trace_id),
+        @moontrace.field("trace_id", value),
+      ])
+    }
+    root.exit()
+  })
+  assert_eq(seen, ["outside", "outside"])
 }

@@ -155,3 +155,19 @@ test "attribute limits keep the latest value at each key's first position" {
     }
   }
 }
+
+///|
+test "value limits descend through arrays and objects without truncating keys" {
+  let span = @moontrace.span("op", fields=[
+    @moontrace.field("nested", ([{ "key": "abcdefg" }] : Json)),
+  ])
+  let out = @otlp.span_to_otlp(
+    span,
+    limits=@otlp.otlp_limits(attribute_value_length=2),
+  )
+  guard out.attributes[0].value is ArrayVal([KvlistVal([entry])]) else {
+    fail("expected an array containing a key-value list")
+  }
+  assert_eq(entry.key, "key")
+  assert_true(entry.value is StringVal("ab"))
+}

@@ -130,34 +130,38 @@ fn redact_field(field : Field, policy : RedactionPolicy) -> Field? {
 fn redact_event(event : Event, policy : RedactionPolicy) -> Event {
   let fields : Array[Field] = []
   let mut template : String? = None
+  let mut has_metadata = false
   for f in event.fields {
     if f.key == "message_template" {
-      template = match f.value {
-        String(text) => Some(text)
-        _ => None
+      // A malformed duplicate must never restore the interpolated body.
+      has_metadata = true
+      if f.value is String(text) {
+        template = Some(text)
       }
     }
     if redact_field(f, policy) is Some(redacted) {
       fields.push(redacted)
     }
   }
-  let message = match template {
-    None => event.message
-    Some(_) if should_transform_field("message_template", policy) =>
-      match policy.mode {
-        Redact => policy.placeholder
-        Drop => ""
-      }
-    Some(text) =>
-      render_template(text, fields.filter(f => f.key != "message_template"))
+  let message = if !has_metadata {
+    event.message
+  } else if template is Some(text) &&
+    !should_transform_field("message_template", policy) {
+    render_template(text, fields.filter(f => f.key != "message_template"))
+  } else {
+    match policy.mode {
+      Redact => policy.placeholder
+      Drop => ""
+    }
   }
   { ..event, message, fields, }
 }
 
 ///|
 /// Apply the policy to fields and render templated messages from the result.
-/// A string `message_template` field identifies a templated event. Ordinary
-/// message text and literal text in a template must already be safe to log.
+/// The last string `message_template` wins. If the metadata is present but
+/// entirely malformed, suppress the message. Ordinary messages and template
+/// literals must already be safe to log.
 pub fn redact(
   inner : (Event) -> Unit,
   policy~ : RedactionPolicy = default_redaction_policy(),

@@ -1,4 +1,5 @@
 import {
+  "brickfrog/moontrace/internal/json_tree",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",

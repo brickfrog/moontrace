@@ -17,6 +17,22 @@ pub fn Event::snapshot(self : Event) -> Event {
 }
 
 ///|
+/// The last `trace_id` field determines correlation for sampling and OTLP.
+/// A missing, non-string, or invalid final value means no trace.
+pub fn Event::trace_id(self : Event) -> TraceId? {
+  for field in self.fields.rev_iter() {
+    if field.key == "trace_id" {
+      guard field.value is String(id) else { return None }
+      return match TraceId::parse(id) {
+        Ok(value) => Some(value)
+        Err(_) => None
+      }
+    }
+  }
+  None
+}
+
+///|
 let global_subscriber : Ref[((Event) -> Unit)?] = { val: None, }
 
 ///|

@@ -3,8 +3,8 @@
 /// `event_to_log_record`. Items past a count limit are dropped (the first ones
 /// are kept) and counted in the matching `dropped_*_count` field. Attribute
 /// limits count distinct keys after resolving updates in place. With
-/// `attribute_value_length`, longer string values, including strings inside
-/// array values, are truncated to that many characters.
+/// `attribute_value_length`, longer string values, including strings nested in
+/// arrays and objects, are truncated to that many characters.
 pub(all) struct OtlpLimits {
   attribute_count : Int32
   attribute_value_length : Int32?
@@ -45,6 +45,13 @@ fn truncate_value(value : OtlpValue, max_length : Int32?) -> OtlpValue {
     }
     (ArrayVal(items), Some(_)) =>
       ArrayVal(items.map(item => truncate_value(item, max_length)))
+    (KvlistVal(entries), Some(_)) =>
+      KvlistVal(
+        entries.map(entry => {
+          ..entry,
+          value: truncate_value(entry.value, max_length),
+        }),
+      )
     _ => value
   }
 }

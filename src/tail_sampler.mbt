@@ -9,7 +9,7 @@ pub(all) struct TraceSummary {
   /// The longest buffered span duration, in milliseconds.
   max_duration_ms : UInt64
   /// Whether the trace was decided before it finished: because it timed out,
-  /// was evicted to bound memory, hit `max_spans_per_trace`, or was flushed.
+  /// was evicted to bound memory, hit a span or event limit, or was flushed.
   forced : Bool
 }
 
@@ -33,7 +33,13 @@ pub fn tail_policy(
 priv struct PendingTrace {
   started_ms : UInt64
   spans : Array[Span]
-  events : Array[Event]
+  events : Array[(Event, (Event) -> Unit)]
+  mut open : Int32
+}
+
+///|
+priv struct TraceDecision {
+  keep : Bool
   mut open : Int32
 }
 
@@ -50,9 +56,8 @@ pub struct TailSampler {
   priv clock : () -> UInt64
   priv pending : Map[String, PendingTrace]
   priv order : Array[String]
-  priv decided : Map[String, Bool]
+  priv decided : Map[String, TraceDecision]
   priv decided_order : Array[String]
-  priv mut event_sink : ((Event) -> Unit)?
   priv mut kept : Int64
   priv mut dropped : Int64
   priv mut forced : Int64
@@ -62,8 +67,9 @@ pub struct TailSampler {
 /// Tail sampling, like the OpenTelemetry collector's tail sampler or
 /// Honeycomb Refinery.
 ///
-/// Install `observer()` as the span observer and, optionally, wrap the event
-/// subscriber with `subscriber(inner)`. Spans of each trace are buffered until
+/// Install `observer()` before creating spans. Closes without a pending trace
+/// or a remembered decision are ignored. Optionally wrap the event subscriber
+/// with `subscriber(inner)`. Spans of each trace are buffered until
 /// every locally created span of the trace has closed; then `policy` decides.
 /// Kept traces are delivered to `inner` as completed spans (`on_closed` only,
 /// as with `completed_span_observer`) and their buffered events go to the
@@ -109,7 +115,6 @@ pub fn tail_sampler(
     order: [],
     decided: Map([]),
     decided_order: [],
-    event_sink: None,
     kept: 0L,
     dropped: 0L,
     forced: 0L,
@@ -129,7 +134,7 @@ pub fn TailSampler::dropped(self : TailSampler) -> Int64 {
 }
 
 ///|
-/// Traces decided before they finished (timeout, eviction, span limit, or
+/// Traces decided before they finished (timeout, eviction, span or event limit, or
 /// flush).
 pub fn TailSampler::forced(self : TailSampler) -> Int64 {
   self.forced
@@ -145,13 +150,13 @@ pub fn TailSampler::pending(self : TailSampler) -> Int32 {
 fn TailSampler::remember(
   self : TailSampler,
   trace_id : String,
-  keep : Bool,
+  decision : TraceDecision,
 ) -> Unit {
   // Keep one order entry per trace so evicting an old entry can never remove
   // a newer decision for the same trace.
   self.decided_order.retain(id => id != trace_id)
   self.decided_order.push(trace_id)
-  self.decided.set(trace_id, keep)
+  self.decided.set(trace_id, decision)
   // Remember as many decisions as traces may be pending, for late events.
   while self.decided_order.length() > self.max_traces {
     let oldest = self.decided_order.remove(0)
@@ -190,13 +195,12 @@ fn TailSampler::decide(
   if forced {
     self.forced += 1L
   }
-  self.remember(trace_id, keep)
+  self.remember(trace_id, { keep, open: trace.open, })
   if keep {
     self.kept += 1L
     trace.spans.each(span => (self.inner.on_closed)(span))
-    match self.event_sink {
-      Some(sink) => trace.events.each(sink)
-      None => ()
+    for (event, sink) in trace.events {
+      sink(event)
     }
   } else {
     self.dropped += 1L
@@ -248,8 +252,13 @@ pub fn TailSampler::observer(self : TailSampler) -> SpanLifecycleObserver {
   span_lifecycle_observer(
     on_created=span => {
       self.expire()
-      if self.decided.contains(span.trace_id) {
-        // A late span for a decided trace starts a fresh pending trace.
+      if self.decided.get(span.trace_id) is Some(decision) {
+        if decision.open > 0 {
+          // A child created while a forced trace is still open inherits it.
+          decision.open += 1
+          return
+        }
+        // A late span after the trace finished starts a fresh pending trace.
         self.decided.remove(span.trace_id)
         self.decided_order.retain(id => id != span.trace_id)
       }
@@ -259,10 +268,15 @@ pub fn TailSampler::observer(self : TailSampler) -> SpanLifecycleObserver {
     on_closed=span => {
       self.expire()
       guard self.pending.get(span.trace_id) is Some(trace) else {
-        // A span created before the sampler was installed: decide alone.
-        let trace = self.trace_for(span.trace_id)
-        trace.spans.push(span)
-        self.decide(span.trace_id, false)
+        // A close alone cannot distinguish a span that predates installation
+        // from one whose forced decision has been evicted. Never re-decide it.
+        if self.decided.get(span.trace_id) is Some(decision) &&
+          decision.open > 0 {
+          decision.open -= 1
+          if decision.keep {
+            (self.inner.on_closed)(span)
+          }
+        }
         return
       }
       trace.spans.push(span)
@@ -280,37 +294,30 @@ pub fn TailSampler::observer(self : TailSampler) -> SpanLifecycleObserver {
 /// Wrap an event subscriber. Events whose `trace_id` belongs to a pending
 /// trace are held until it is decided and forwarded only if it is kept;
 /// events for recently dropped traces are discarded; all other events pass
-/// straight through.
+/// straight through. Each buffered event retains its own destination.
 pub fn TailSampler::subscriber(
   self : TailSampler,
   inner : (Event) -> Unit,
 ) -> (Event) -> Unit {
-  self.event_sink = Some(inner)
   event => {
     self.expire()
-    let trace_id = event.fields
-      .iter()
-      .fold(init=None, (found, field) => {
-        match (field.key, field.value) {
-          ("trace_id", String(id)) => Some(id)
-          _ => found
-        }
-      })
-    match trace_id {
-      Some(id) =>
+    match event.trace_id() {
+      Some(trace_id) => {
+        let id = trace_id.to_string()
         match self.pending.get(id) {
           Some(trace) => {
-            trace.events.push(event.snapshot())
+            trace.events.push((event.snapshot(), inner))
             if trace.events.length() >= self.max_events_per_trace {
               self.decide(id, true)
             }
           }
           None =>
             match self.decided.get(id) {
-              Some(false) => ()
+              Some(decision) if !decision.keep => ()
               _ => inner(event)
             }
         }
+      }
       None => inner(event)
     }
   }

@@ -422,3 +422,15 @@ test "scoped install restores global subscriber and observer on raise" {
   @moontrace.clear_subscriber()
   @moontrace.clear_span_observer()
 }
+
+///|
+test "capture isolates nested JSON from later caller mutations" {
+  let a : Json = [1]
+  let events = @test.capture(() => {
+    @moontrace.info("hello", fields=[@moontrace.field("a", a)])
+  })
+  if a is Array(items) {
+    items.push(Json(2))
+  }
+  assert_eq(events[0].fields[0].value, Json([1]))
+}

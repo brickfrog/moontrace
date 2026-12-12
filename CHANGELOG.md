@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Event::trace_id()` returns the validated final trace ID used by event samplers and OTLP log correlation.
+
+### Fixed
+
+- Tail sampling preserves each event's subscriber and reuses forced decisions for open spans. Install the observer before creating spans. A close without a pending trace or cached decision is ignored.
+- Queue cancellation preserves waiting batches. Full queues reject events before copying fields. Deferred delivery and test capture snapshot deeply nested JSON without recursive copying.
+- Redaction ignores malformed duplicate templates and suppresses the body when all template metadata is malformed.
+- Trace sampling, JSON ID promotion, and OTLP use the last field for each correlation key. Missing or invalid trace IDs pass through event samplers as uncorrelated.
+- Metric series identity ignores nested object member order. OTLP value limits now reach strings inside objects.
+
 ## [0.20.0] - 2026-12-07
 
 ### Changed
