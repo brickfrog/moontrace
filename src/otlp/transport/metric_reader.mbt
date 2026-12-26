@@ -35,16 +35,16 @@ priv struct MetricReaderState {
 ///
 /// The reader does not own the transport: `shutdown` leaves it open so it can
 /// be shared with a `ManagedJsonExporter`.
-pub struct PeriodicMetricReader {
-  priv transport : OtlpHttpTransport
-  priv meters : Array[@metrics.Meter]
-  priv interval_ms : Int32
-  priv timeout_ms : Int32
-  priv resource : @otlp.Resource
-  priv disabled : Bool
-  priv export_lock : @aqueue.Queue[Unit]
-  priv wake : @aqueue.Queue[Unit]
-  priv state : MetricReaderState
+struct PeriodicMetricReader {
+  transport : OtlpHttpTransport
+  meters : Array[@metrics.Meter]
+  interval_ms : Int32
+  timeout_ms : Int32
+  resource : @otlp.Resource
+  disabled : Bool
+  export_lock : @aqueue.Queue[Unit]
+  wake : @aqueue.Queue[Unit]
+  state : MetricReaderState
 }
 
 ///|

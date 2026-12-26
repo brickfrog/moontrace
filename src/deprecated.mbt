@@ -6,7 +6,7 @@ pub extend EnvFilterError with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend EnvFilterError with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend EnvFilterError with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -51,7 +51,7 @@ pub extend Level with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend Level with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend Level with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -71,7 +71,7 @@ pub extend RedactionMode with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend RedactionMode with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend RedactionMode with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -101,7 +101,7 @@ pub extend SpanKind with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend SpanKind with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend SpanKind with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -121,7 +121,7 @@ pub extend SpanStatus with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend SpanStatus with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend SpanStatus with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -141,7 +141,7 @@ pub extend SpanLinkKind with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend SpanLinkKind with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend SpanLinkKind with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -171,7 +171,7 @@ pub extend TraceContextError with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend TraceContextError with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend TraceContextError with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -191,7 +191,7 @@ pub extend TraceId with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend TraceId with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend TraceId with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -206,7 +206,7 @@ pub extend SpanId with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend SpanId with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend SpanId with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -221,7 +221,7 @@ pub extend TraceFlags with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend TraceFlags with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend TraceFlags with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -236,7 +236,7 @@ pub extend TraceStateEntry with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend TraceStateEntry with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend TraceStateEntry with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")

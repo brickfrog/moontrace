@@ -58,8 +58,8 @@ pub struct TraceStateEntry {
 
 ///|
 #derive(Debug)
-pub struct TraceState {
-  priv entries : Array[TraceStateEntry]
+struct TraceState {
+  entries : Array[TraceStateEntry]
 }
 
 ///|

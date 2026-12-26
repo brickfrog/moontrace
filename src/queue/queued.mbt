@@ -1,19 +1,19 @@
 ///|
 /// A bounded queue between synchronous logging and a slow async sink. Built by
 /// `queued`.
-pub struct QueuedSubscriber {
-  priv sink : async (Array[@moontrace.Event]) -> Unit
-  priv queue : @aqueue.Queue[@moontrace.Event]
-  priv capacity : Int32
-  priv mut waiting : Int32
-  priv max_batch : Int32
-  priv mut enqueued : Int64
-  priv mut delivered : Int64
-  priv mut failed : Int64
-  priv mut dropped : Int64
-  priv mut closing : Bool
-  priv mut worker_running : Bool
-  priv mut in_flight : Bool
+struct QueuedSubscriber {
+  sink : async (Array[@moontrace.Event]) -> Unit
+  queue : @aqueue.Queue[@moontrace.Event]
+  capacity : Int32
+  mut waiting : Int32
+  max_batch : Int32
+  mut enqueued : Int64
+  mut delivered : Int64
+  mut failed : Int64
+  mut dropped : Int64
+  mut closing : Bool
+  mut worker_running : Bool
+  mut in_flight : Bool
 }
 
 ///|

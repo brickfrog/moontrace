@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "brickfrog/moontrace/otlp/transport"
 
 import {
@@ -115,9 +115,7 @@ pub(all) struct ManagedExportStats {
   worker_running : Bool
 }
 
-pub struct ManagedJsonExporter {
-  // private fields
-}
+type ManagedJsonExporter
 pub async fn ManagedJsonExporter::flush(Self) -> ManagedExportStats
 pub fn ManagedJsonExporter::last_error(Self) -> String?
 pub fn ManagedJsonExporter::last_report(Self) -> ExportReport?
@@ -189,9 +187,7 @@ pub(all) enum OtlpSignal {
 }
 pub fn OtlpSignal::to_string(Self) -> String
 
-pub struct PeriodicMetricReader {
-  // private fields
-}
+type PeriodicMetricReader
 pub async fn PeriodicMetricReader::flush(Self) -> MetricReaderStats
 pub fn PeriodicMetricReader::last_error(Self) -> String?
 pub fn PeriodicMetricReader::last_report(Self) -> ExportReport?

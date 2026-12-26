@@ -20,11 +20,11 @@ priv struct SpanSeries {
 ///|
 /// Request rate, error, and duration (RED) metrics derived from completed spans,
 /// grouped by span name and kind. Built by `span_metrics`.
-pub struct SpanMetrics {
-  priv bounds : Array[UInt64]
-  priv series : Map[String, SpanSeries]
-  priv max_series : Int32
-  priv mut dropped : Int64
+struct SpanMetrics {
+  bounds : Array[UInt64]
+  series : Map[String, SpanSeries]
+  max_series : Int32
+  mut dropped : Int64
 }
 
 ///|

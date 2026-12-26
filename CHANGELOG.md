@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update CI to `moon 0.1.20261218` and `moonc 1.0.0-rc3+59b6157b9`.
+- Public structs whose fields are all private, such as `Logger` and `Baggage`, are now declared as abstract types. Their methods are unchanged.
+
+### Removed
+
+- The deprecated, hidden `op_lt`, `op_le`, `op_gt`, and `op_ge` methods, which MoonBit 1.0.0-rc3 deprecates in core. Use `<`, `<=`, `>`, and `>=`.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added

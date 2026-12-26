@@ -1,10 +1,10 @@
 ///|
 /// Explicit bound logging context. Pass it to work that needs the same fields;
 /// it does not install global or task-local context or manage span lifetimes.
-pub struct Logger {
-  priv bound_fields : Array[Field]
-  priv associated_span : Span?
-  priv min_level : Level?
+struct Logger {
+  bound_fields : Array[Field]
+  associated_span : Span?
+  min_level : Level?
 }
 
 ///|
@@ -185,9 +185,9 @@ pub fn Logger::error(
 
 ///|
 /// A running timer from `Logger::start_timer`.
-pub struct LogTimer {
-  priv logger : Logger
-  priv started_ms : UInt64
+struct LogTimer {
+  logger : Logger
+  started_ms : UInt64
 }
 
 ///|

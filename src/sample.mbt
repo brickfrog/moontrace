@@ -96,8 +96,8 @@ pub(all) struct RateLimiter {
 
 ///|
 /// A fixed-window rate limiter with a millisecond clock.
-pub struct RateLimiterMs {
-  priv limiter : RateLimiter
+struct RateLimiterMs {
+  limiter : RateLimiter
 }
 
 ///|

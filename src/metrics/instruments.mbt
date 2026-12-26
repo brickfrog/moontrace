@@ -63,13 +63,13 @@ priv struct InstrumentState {
 ///|
 /// Creates instruments and collects their cumulative values. Built by
 /// `meter`.
-pub struct Meter {
-  priv name : String
-  priv version : String
-  priv clock : () -> UInt64
-  priv start_time_ms : UInt64
-  priv max_series : Int32
-  priv instruments : Array[InstrumentState]
+struct Meter {
+  name : String
+  version : String
+  clock : () -> UInt64
+  start_time_ms : UInt64
+  max_series : Int32
+  instruments : Array[InstrumentState]
 }
 
 ///|
@@ -97,20 +97,20 @@ pub fn meter(
 
 ///|
 /// A monotonic counter. Built by `Meter::counter`.
-pub struct Counter {
-  priv state : InstrumentState
+struct Counter {
+  state : InstrumentState
 }
 
 ///|
 /// A counter that can go up and down. Built by `Meter::up_down_counter`.
-pub struct UpDownCounter {
-  priv state : InstrumentState
+struct UpDownCounter {
+  state : InstrumentState
 }
 
 ///|
 /// A distribution of recorded values. Built by `Meter::histogram`.
-pub struct Histogram {
-  priv state : InstrumentState
+struct Histogram {
+  state : InstrumentState
 }
 
 ///|

@@ -6,7 +6,7 @@ pub extend OtlpSignal with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend OtlpSignal with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend OtlpSignal with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -21,7 +21,7 @@ pub extend EncodingError with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend EncodingError with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend EncodingError with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -41,7 +41,7 @@ pub extend OtlpEncoder with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend OtlpEncoder with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend OtlpEncoder with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -66,13 +66,7 @@ pub extend ExportPartialSuccess with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend ExportPartialSuccess with Compare::{
-  compare,
-  op_ge,
-  op_gt,
-  op_le,
-  op_lt,
-}
+pub extend ExportPartialSuccess with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -87,7 +81,7 @@ pub extend ExportReport with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend ExportReport with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend ExportReport with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -102,7 +96,7 @@ pub extend HttpResponse with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend HttpResponse with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend HttpResponse with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -117,7 +111,7 @@ pub extend TransportError with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend TransportError with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend TransportError with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -137,7 +131,7 @@ pub extend RetryClass with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend RetryClass with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend RetryClass with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
@@ -152,7 +146,7 @@ pub extend ExportOutcome with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend ExportOutcome with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend ExportOutcome with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")
