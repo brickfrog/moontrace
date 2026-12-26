@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
+### Fixed
+
+- Span exit events report zero duration when the wall clock moves backward, matching `Span::duration()`.
+
 ### Changed
 
 - Update CI to `moon 0.1.20261218` and `moonc 1.0.0-rc3+59b6157b9`.

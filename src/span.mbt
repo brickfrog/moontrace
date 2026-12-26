@@ -255,7 +255,7 @@ pub fn Span::exit(self : Span) -> Unit {
     notify_span_closed(self)
     return
   }
-  let duration = self.end_time - self.start_time
+  let duration = self.duration()
   let exit_fields = self.fields.copy()
   exit_fields.push({ key: "duration_ns", value: Json(duration), })
   if self.status != Unset {
