@@ -26,13 +26,13 @@ jobs:
         run: moon update
 
       - name: Check (native)
-        run: moon check --target native
+        run: moon check --deny-warn --target native
 
       - name: Check (js)
-        run: moon check --target js
+        run: moon check --deny-warn --target js
 
       - name: Check (wasm-gc)
-        run: moon check --target wasm-gc
+        run: moon check --deny-warn --target wasm-gc
 
       - name: Test (native)
         run: moon test --target native
