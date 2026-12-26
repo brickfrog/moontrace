@@ -2,11 +2,11 @@
 
 set -euo pipefail
 
-readonly MOONBIT_VERSION='1.0.0-rc1+3c0520448'
-readonly MOONBIT_VERSION_URL='1.0.0-rc1%2B3c0520448'
+readonly MOONBIT_VERSION='1.0.0-rc3+59b6157b9'
+readonly MOONBIT_VERSION_URL='1.0.0-rc3%2B59b6157b9'
 readonly MOONBIT_BASE_URL='https://cli.moonbitlang.com'
-readonly TOOLCHAIN_SHA256='113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0'
-readonly CORE_SHA256='a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751'
+readonly TOOLCHAIN_SHA256='578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74'
+readonly CORE_SHA256='29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8'
 
 : "${RUNNER_TEMP:?RUNNER_TEMP must be set}"
 : "${GITHUB_ENV:?GITHUB_ENV must be set}"

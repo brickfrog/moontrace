@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "brickfrog/moontrace/metrics"
 
 import {
@@ -21,21 +21,15 @@ pub fn span_metrics(buckets_ms? : Array[UInt64], max_series? : Int32) -> SpanMet
 // Errors
 
 // Types and methods
-pub struct Counter {
-  // private fields
-}
+type Counter
 pub fn Counter::add(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
 pub fn Counter::dropped(Self) -> Int64
 
-pub struct Histogram {
-  // private fields
-}
+type Histogram
 pub fn Histogram::dropped(Self) -> Int64
 pub fn Histogram::record(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
 
-pub struct Meter {
-  // private fields
-}
+type Meter
 pub fn Meter::collect(Self) -> Array[MetricData]
 pub fn Meter::counter(Self, String, description? : String, unit? : String) -> Counter
 pub fn Meter::histogram(Self, String, description? : String, unit? : String, bounds? : Array[Double]) -> Histogram
@@ -69,9 +63,7 @@ pub(all) struct MetricPoint {
   bucket_counts : Array[Int64]
 }
 
-pub struct SpanMetrics {
-  // private fields
-}
+type SpanMetrics
 pub fn SpanMetrics::dropped(Self) -> Int64
 pub fn SpanMetrics::observer(Self) -> @moontrace.SpanLifecycleObserver
 pub fn SpanMetrics::record(Self, @moontrace.Span) -> Unit
@@ -91,9 +83,7 @@ pub(all) struct SpanSeriesSnapshot {
 }
 pub fn SpanSeriesSnapshot::to_json(Self) -> @json.Json
 
-pub struct UpDownCounter {
-  // private fields
-}
+type UpDownCounter
 pub fn UpDownCounter::add(Self, Double, attributes? : Array[@moontrace.Field]) -> Unit
 pub fn UpDownCounter::dropped(Self) -> Int64
 

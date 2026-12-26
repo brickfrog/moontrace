@@ -6,7 +6,7 @@ pub extend SpanLifecycleKind with Eq::{equal, not_equal}
 ///|
 #deprecated("use comparison operators or `Compare::compare` instead")
 #doc(hidden)
-pub extend SpanLifecycleKind with Compare::{compare, op_ge, op_gt, op_le, op_lt}
+pub extend SpanLifecycleKind with Compare::{compare}
 
 ///|
 #deprecated("use `@debug.to_string` or `Debug::to_repr` instead")

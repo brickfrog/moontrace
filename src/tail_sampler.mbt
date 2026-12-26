@@ -46,21 +46,21 @@ priv struct TraceDecision {
 ///|
 /// Buffers completed spans and span-correlated events per trace and decides
 /// when the trace finishes whether to forward them. Built by `tail_sampler`.
-pub struct TailSampler {
-  priv inner : SpanLifecycleObserver
-  priv policy : (TraceSummary) -> Bool
-  priv max_traces : Int32
-  priv max_spans_per_trace : Int32
-  priv max_events_per_trace : Int32
-  priv trace_timeout_ms : UInt64
-  priv clock : () -> UInt64
-  priv pending : Map[String, PendingTrace]
-  priv order : Array[String]
-  priv decided : Map[String, TraceDecision]
-  priv decided_order : Array[String]
-  priv mut kept : Int64
-  priv mut dropped : Int64
-  priv mut forced : Int64
+struct TailSampler {
+  inner : SpanLifecycleObserver
+  policy : (TraceSummary) -> Bool
+  max_traces : Int32
+  max_spans_per_trace : Int32
+  max_events_per_trace : Int32
+  trace_timeout_ms : UInt64
+  clock : () -> UInt64
+  pending : Map[String, PendingTrace]
+  order : Array[String]
+  decided : Map[String, TraceDecision]
+  decided_order : Array[String]
+  mut kept : Int64
+  mut dropped : Int64
+  mut forced : Int64
 }
 
 ///|

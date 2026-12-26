@@ -93,8 +93,8 @@ pub fn with_directives(
 ///|
 /// A subscriber slot whose target can be replaced at runtime. Built by
 /// `reloadable`.
-pub struct ReloadHandle {
-  priv mut current : (Event) -> Unit
+struct ReloadHandle {
+  mut current : (Event) -> Unit
 }
 
 ///|

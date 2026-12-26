@@ -63,15 +63,15 @@ priv struct ManagedState {
 /// in the caller's task group.
 /// The transport is exclusively owned for lifecycle purposes; shutdown closes it
 /// after draining, but the caller remains responsible for the HTTP client's lifetime.
-pub struct ManagedJsonExporter {
-  priv transport : OtlpHttpTransport
-  priv batcher : @otlp.OtlpExporter
-  priv state : ManagedState
-  priv lifecycle_lock : @aqueue.Queue[Unit]
-  priv interval_ms : Int32
-  priv log_overhead : Int32
-  priv span_overhead : Int32
-  priv disabled : Bool
+struct ManagedJsonExporter {
+  transport : OtlpHttpTransport
+  batcher : @otlp.OtlpExporter
+  state : ManagedState
+  lifecycle_lock : @aqueue.Queue[Unit]
+  interval_ms : Int32
+  log_overhead : Int32
+  span_overhead : Int32
+  disabled : Bool
 }
 
 ///|

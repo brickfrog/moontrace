@@ -1,17 +1,17 @@
 ///|
 /// Keeps the first `first` events per key in each window, then every
 /// `thereafter`-th event for that key. Built by `burst_sampler_ms`.
-pub struct BurstSampler {
-  priv inner : (Event) -> Unit
-  priv first : Int32
-  priv thereafter : Int32
-  priv window : UInt64
-  priv key : (Event) -> String
-  priv clock : () -> UInt64
-  priv counts : FixedArray[Int32]
-  priv mut window_start : UInt64
-  priv mut kept : Int32
-  priv mut dropped : Int32
+struct BurstSampler {
+  inner : (Event) -> Unit
+  first : Int32
+  thereafter : Int32
+  window : UInt64
+  key : (Event) -> String
+  clock : () -> UInt64
+  counts : FixedArray[Int32]
+  mut window_start : UInt64
+  mut kept : Int32
+  mut dropped : Int32
 }
 
 ///|
@@ -118,14 +118,14 @@ pub fn BurstSampler::dropped(self : BurstSampler) -> Int32 {
 ///|
 /// Holds recent low-level events and forwards them only when a triggering
 /// event arrives. Built by `breadcrumbs`.
-pub struct Breadcrumbs {
-  priv inner : (Event) -> Unit
-  priv trigger : Level
-  priv ring : FixedArray[Event?]
-  priv mut start : Int32
-  priv mut len : Int32
-  priv mut flushed : Int32
-  priv mut dropped : Int32
+struct Breadcrumbs {
+  inner : (Event) -> Unit
+  trigger : Level
+  ring : FixedArray[Event?]
+  mut start : Int32
+  mut len : Int32
+  mut flushed : Int32
+  mut dropped : Int32
 }
 
 ///|

@@ -11,8 +11,8 @@ pub struct BaggageEntry {
 /// An immutable set of W3C Baggage entries, passed explicitly alongside a
 /// `SpanContext`. Entry order is preserved; setting an existing key replaces
 /// its value in place.
-pub struct Baggage {
-  priv entries : Array[BaggageEntry]
+struct Baggage {
+  entries : Array[BaggageEntry]
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "brickfrog/moontrace/queue"
 
 import {
@@ -11,9 +11,7 @@ pub fn queued(async (Array[@moontrace.Event]) -> Unit, capacity? : Int32, max_ba
 // Errors
 
 // Types and methods
-pub struct QueuedSubscriber {
-  // private fields
-}
+type QueuedSubscriber
 pub fn QueuedSubscriber::delivered(Self) -> Int64
 pub fn QueuedSubscriber::dropped(Self) -> Int64
 pub fn QueuedSubscriber::enqueued(Self) -> Int64

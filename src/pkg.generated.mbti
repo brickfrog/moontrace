@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "brickfrog/moontrace"
 
 import {
@@ -274,9 +274,7 @@ pub fn[T] with_trace_state(() -> T raise?) -> T raise?
 // Errors
 
 // Types and methods
-pub struct Baggage {
-  // private fields
-}
+type Baggage
 pub fn Baggage::empty() -> Self
 pub fn Baggage::entries(Self) -> Array[BaggageEntry]
 pub fn Baggage::get(Self, String) -> String?
@@ -292,9 +290,7 @@ pub struct BaggageEntry {
   properties : String
 }
 
-pub struct Breadcrumbs {
-  // private fields
-}
+type Breadcrumbs
 pub fn Breadcrumbs::clear(Self) -> Unit
 pub fn Breadcrumbs::dropped(Self) -> Int32
 pub fn Breadcrumbs::flush(Self) -> Unit
@@ -302,9 +298,7 @@ pub fn Breadcrumbs::flushed(Self) -> Int32
 pub fn Breadcrumbs::len(Self) -> Int32
 pub fn Breadcrumbs::subscriber(Self) -> (Event) -> Unit
 
-pub struct BurstSampler {
-  // private fields
-}
+type BurstSampler
 pub fn BurstSampler::dropped(Self) -> Int32
 pub fn BurstSampler::kept(Self) -> Int32
 pub fn BurstSampler::subscriber(Self) -> (Event) -> Unit
@@ -366,16 +360,12 @@ pub fn Level::to_json(Self) -> @json.Json
 pub fn Level::to_string(Self) -> String
 pub impl Show for Level
 
-pub struct LogTimer {
-  // private fields
-}
+type LogTimer
 #callsite(autofill(loc))
 pub fn LogTimer::done(Self, String, level? : Level, fields? : Array[Field], loc~ : SourceLoc) -> Unit
 pub fn LogTimer::elapsed_ms(Self) -> UInt64
 
-pub struct Logger {
-  // private fields
-}
+type Logger
 pub fn Logger::bind(Self, Array[Field]) -> Self
 #callsite(autofill(loc))
 pub fn Logger::debug(Self, String, fields? : Array[Field], loc~ : SourceLoc) -> Unit
@@ -426,9 +416,7 @@ pub fn RateLimiter::dropped(Self) -> Int32
 pub fn RateLimiter::kept(Self) -> Int32
 pub fn RateLimiter::subscriber(Self) -> (Event) -> Unit
 
-pub struct RateLimiterMs {
-  // private fields
-}
+type RateLimiterMs
 pub fn RateLimiterMs::dropped(Self) -> Int32
 pub fn RateLimiterMs::kept(Self) -> Int32
 pub fn RateLimiterMs::subscriber(Self) -> (Event) -> Unit
@@ -460,9 +448,7 @@ pub(all) struct RedactionPolicy {
   placeholder : String
 }
 
-pub struct ReloadHandle {
-  // private fields
-}
+type ReloadHandle
 pub fn ReloadHandle::reload(Self, (Event) -> Unit) -> Unit
 pub fn ReloadHandle::subscriber(Self) -> (Event) -> Unit
 
@@ -598,9 +584,7 @@ pub fn SpanLinkKind::to_json(Self) -> @json.Json
 pub fn SpanLinkKind::to_string(Self) -> String
 pub impl Show for SpanLinkKind
 
-pub struct SpanSampler {
-  // private fields
-}
+type SpanSampler
 pub fn SpanSampler::should_sample(Self, SamplingInput) -> Bool
 
 #derive(Compare, Eq, @debug.Debug)
@@ -614,9 +598,7 @@ pub fn SpanStatus::to_json(Self) -> @json.Json
 pub fn SpanStatus::to_string(Self) -> String
 pub impl Show for SpanStatus
 
-pub struct TailSampler {
-  // private fields
-}
+type TailSampler
 pub fn TailSampler::dropped(Self) -> Int64
 pub fn TailSampler::flush(Self) -> Unit
 pub fn TailSampler::forced(Self) -> Int64
@@ -671,9 +653,7 @@ pub fn TraceSampler::kept(Self) -> Int32
 pub fn TraceSampler::subscriber(Self) -> (Event) -> Unit
 
 #derive(@debug.Debug)
-pub struct TraceState {
-  // private fields
-}
+type TraceState
 pub fn TraceState::empty() -> Self
 pub fn TraceState::from_entries(Array[TraceStateEntry]) -> Result[Self, TraceContextError]
 pub fn TraceState::get(Self, String) -> String?

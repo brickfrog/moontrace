@@ -19,8 +19,8 @@ pub(all) struct SamplingInput {
 /// The decision sets the span's sampled trace flag. Unsampled spans still get
 /// IDs and still propagate through `traceparent`, but span observers (and the
 /// exporters built on them) do not receive them.
-pub struct SpanSampler {
-  priv decide : (SamplingInput) -> Bool
+struct SpanSampler {
+  decide : (SamplingInput) -> Bool
 }
 
 ///|
