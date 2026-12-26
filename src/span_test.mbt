@@ -63,6 +63,25 @@ test "span exit has duration field" {
 }
 
 ///|
+test "span exit reports zero elapsed time when the wall clock moves back" {
+  let events : Array[@moontrace.Event] = []
+  @moontrace.with_subscriber(event => events.push(event), () => {
+    @moontrace.set_min_level(@moontrace.Trace)
+    let span = @moontrace.span("rollback")
+    span.enter()
+    // Put the recorded start in the future without changing the system clock.
+    span.start_time = 0xffff_ffff_ffff_ffffUL
+    span.exit()
+    assert_eq(span.duration(), 0UL)
+  })
+  assert_eq(events.length(), 2)
+  let durations = events[1].fields
+    .filter(f => f.key == "duration_ns")
+    .map(f => f.value)
+  assert_eq(durations, [Json(0UL)])
+}
+
+///|
 test "span exit is idempotent when already inactive" {
   let captured = []
   @moontrace.set_subscriber(fn(e) { captured.push(e) })
