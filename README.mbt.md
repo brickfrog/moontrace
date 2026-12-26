@@ -1130,7 +1130,10 @@ registration.
 
 ### Flame Export
 
-`brickfrog/moontrace/flame` observes completed spans and writes folded-stack output for flamegraph tools. It reconstructs stacks from span IDs and sums identical collapsed stacks.
+`brickfrog/moontrace/flame` observes completed spans and writes folded stacks
+weighted by self time in milliseconds. For each parent it subtracts the time
+covered by its direct children, counting any overlap once. Parallel children
+keep their individual weights. Identical stacks are summed.
 
 ```mbt
 let flame = @flame.flame_exporter(output=fn(folded) { println(folded) })

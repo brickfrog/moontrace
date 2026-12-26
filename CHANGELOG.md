@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Flame graphs count overlapping direct children once when computing a
+  parent's self time. Only the part of each child inside its parent counts
+  against that parent. Each child's own elapsed time is preserved.
+
 ## [0.22.0] - 2026-12-26
 
 ### Fixed

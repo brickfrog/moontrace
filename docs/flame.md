@@ -4,14 +4,37 @@
 flamegraph and flamechart tools such as `inferno-flamegraph` and Brendan Gregg's
 `flamegraph.pl`.
 
-The exporter observes completed spans through `@moontrace.set_span_observer`.
-It does not parse formatted log strings and it does not maintain a live global
-span stack. On `flush()`, it reconstructs parent/child stacks from
-`parent_span_id`, computes each span's self time as its duration minus the
-duration of direct children, collapses identical stack strings by summing their
-self time, sorts lines lexicographically for deterministic output, and clears
-the buffer. Stacks with zero self time are omitted. Frame names replace `;` and
-ASCII whitespace with `_` so names cannot corrupt the collapsed-stack delimiter.
+The exporter collects completed spans through `@moontrace.set_span_observer`.
+On `flush()` it reconstructs stacks from parent IDs within each trace, sums
+the self times of identical stacks, sorts the lines and clears the buffer.
+It omits stacks with zero self time and replaces semicolons and ASCII
+whitespace in frame names with underscores.
+
+## Parallel spans
+
+Self time is the wall time in a span that no direct child covers. The exporter
+clips each child to the parent's half-open time window, then counts overlapping
+parts once. Each child keeps its own time, even if it finishes after the parent.
+
+For example, a request runs from 0 to 100 ms. A model call runs from 0 to
+50 ms and a search runs from 30 to 80 ms. Those calls overlap for 20 ms,
+so together they cover 80 ms of the request. The folded output is
+
+```text
+request 20
+request;model 50
+request;search 50
+```
+
+The weights here add up to 120 ms because the calls ran in parallel. Use the
+parent's duration for end-to-end latency. The weights measure elapsed time
+and cannot distinguish waiting from CPU work.
+
+Completion order does not matter within one batch. Flush after the whole
+trace has finished when possible. Children missing from the batch cannot
+reduce a parent's self time, and a span without its parent starts a new stack.
+
+## Export and render
 
 ```moonbit
 let exp = @flame.flame_exporter(output=fn(folded) { println(folded) })
