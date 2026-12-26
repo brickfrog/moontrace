@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
 ### Fixed
 
 - Span exit events report zero duration when the wall clock moves backward, matching `Span::duration()`.
