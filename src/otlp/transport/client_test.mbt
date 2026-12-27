@@ -2,6 +2,7 @@
 #cfg(target="native")
 async fn with_response_server(
   requests : Ref[Int32],
+  body_started? : @aqueue.Queue[Unit],
   f : async (String) -> Unit,
 ) -> Unit {
   @async.with_task_group(group => {
@@ -10,9 +11,7 @@ async fn with_response_server(
     group.spawn_bg(no_wait=true, () => {
       server.run_forever((request, conn) => {
         requests.val += 1
-        while conn.read() is Some(_) {
-
-        }
+        ignore(conn.drop_all())
         // Deliberately cased to match neither `Retry-After` nor `retry-after`:
         // header lookup must be case-insensitive.
         match request.path {
@@ -36,8 +35,15 @@ async fn with_response_server(
           "/exact" => conn.text.write("x".repeat(64 * 1024))
           "/oversized" => conn.text.write("x".repeat(64 * 1024 + 1))
           "/slow" => {
+            conn.text.write("partial")
             conn.flush_partial_data()
-            @async.sleep(100)
+            match body_started {
+              Some(ready) => {
+                ready.put(())
+                @async.sleep(10_000)
+              }
+              None => @async.sleep(100)
+            }
             conn.text.write("too late")
           }
           _ => conn.text.write("unknown path")
@@ -214,6 +220,37 @@ async test "HTTP client parses dates and never shortens a long server delay" {
       assert_eq(outcome.attempts, 1)
       assert_eq(outcome.status_code, Some(503))
       assert_retry_class(outcome.retry_class, @transport.Retryable)
+      assert_eq(requests.val, 2)
+    })
+  })
+}
+
+///|
+#cfg(target="native")
+async test "caller cancellation during a response read stops retries and allows reuse" {
+  @async.with_timeout(3000, () => {
+    let requests = Ref(0)
+    let ready = @aqueue.Queue(kind=Blocking(1))
+    with_response_server(requests, body_started=ready, endpoint => {
+      let client = @transport.async_http_client()
+      defer client.shutdown()
+      let tx = @transport.transport(client, endpoint, base_backoff_ms=0)
+      @async.with_task_group(group => {
+        let task = group.spawn(() => tx.export_json(endpoint + "/slow", "{}"))
+        ignore(ready.get())
+        task.cancel()
+        try task.wait() catch {
+          @async.WaitedTaskAlreadyCancelled => ()
+          error => raise error
+        } noraise {
+          _ => fail("expected caller cancellation")
+        }
+      })
+      assert_eq(requests.val, 1)
+      let next = expect_http_response(
+        client.post(endpoint + "/small", "{}", {}),
+      )
+      assert_eq(next.body, "small response")
       assert_eq(requests.val, 2)
     })
   })

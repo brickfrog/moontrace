@@ -384,3 +384,39 @@ test "scoped completion handlers do not disturb lifecycle hooks or mutate live l
     assert_eq(calls, ["created outer", "completed inner", "closed outer"])
   })
 }
+
+///|
+test "completion fan-out isolates observers and restores the handler after a raised error" {
+  @moontrace.with_trace_state(() => {
+    let outer = []
+    let inner : Array[@moontrace.Span] = []
+    @moontrace.set_span_completion_handler(s => outer.push(s.name))
+    let fanout = @moontrace.compose_span_observers([
+      @moontrace.completed_span_observer(s => {
+        s.fields.clear()
+        s.events.clear()
+      }),
+      @moontrace.completed_span_observer(s => inner.push(s)),
+    ])
+    fn fail_in_scope() -> Unit raise ScopedFailure {
+      @moontrace.with_trace_state(() => {
+        @moontrace.set_span_completion_handler(fanout.on_closed)
+        @moontrace.with_span_ctx("inner", s => {
+          s.record("work", 42)
+          raise ScopedFailure
+        })
+      })
+    }
+    try fail_in_scope() catch {
+      ScopedFailure => ()
+    } noraise {
+      _ => fail("expected callback failure")
+    }
+    @moontrace.with_span("outer", () => ())
+    assert_eq(outer, ["outer"])
+    assert_eq(inner.length(), 1)
+    assert_eq(inner[0].fields[0].value, Json(42))
+    assert_eq(inner[0].status, @moontrace.SpanError)
+    assert_eq(inner[0].events[0].name, "exception")
+  })
+}
