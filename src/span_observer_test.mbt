@@ -312,3 +312,75 @@ test "recorded fields are isolated from the live span and each observer" {
     assert_eq(snapshots, [Json(["original"]), Json(["original"])])
   })
 }
+
+///|
+test "completion handler snapshots once on close, respects filters and scoped restoration" {
+  @moontrace.with_trace_state(() => {
+    @moontrace.set_min_level(Info)
+    let seen : Array[@moontrace.Span] = []
+    @moontrace.set_span_completion_handler(s => seen.push(s))
+    let data : Map[String, Json] = { "user": Json("before") }
+    let one = @moontrace.span("one")
+    one.enter()
+    one.record("data", data)
+    one.add_event("chunk")
+    assert_eq(seen.length(), 0)
+    one.exit()
+    one.exit()
+    data.set("user", Json("after"))
+    one.fields.clear()
+    one.events.clear()
+    assert_eq(seen.length(), 1)
+    assert_eq(seen[0].fields[0].value, Json({ "user": "before" }))
+    assert_eq(seen[0].events.length(), 1)
+    @moontrace.with_trace_state(() => {
+      @moontrace.clear_span_observer()
+      let inner = @moontrace.span("inside")
+      inner.enter()
+      inner.exit()
+    })
+    @moontrace.with_span_sampler(@moontrace.always_off_sampler(), () => {
+      let skipped = @moontrace.span("skipped")
+      skipped.enter()
+      skipped.exit()
+    })
+    let disabled = @moontrace.span("disabled", level=Trace)
+    disabled.enter()
+    disabled.exit()
+    let two = @moontrace.span("two")
+    two.enter()
+    two.exit()
+    assert_eq(seen.map(s => s.name), ["one", "two"])
+  })
+}
+
+///|
+test "scoped completion handlers do not disturb lifecycle hooks or mutate live links" {
+  @moontrace.with_trace_state(() => {
+    let calls : Array[String] = []
+    @moontrace.set_span_observer(
+      @moontrace.span_lifecycle_observer(
+        on_created=s => calls.push("created " + s.name),
+        on_closed=s => calls.push("closed " + s.name),
+      ),
+    )
+    let source = @moontrace.span("outer")
+    source.enter()
+    @moontrace.with_trace_state(() => {
+      @moontrace.set_span_completion_handler(s => {
+        calls.push("completed " + s.name)
+        s.links[0].fields.clear()
+        s.events[0].fields.clear()
+      })
+      let child = @moontrace.child_span(source, "inner")
+      child.enter()
+      child.link(source, fields=[@moontrace.field("a", 1)])
+      child.add_event("b", fields=[@moontrace.field("c", 2)])
+      child.exit()
+      assert_eq(child.links[0].fields.length(), 1)
+      assert_eq(child.events[0].fields.length(), 1)
+    })
+    source.exit()
+    assert_eq(calls, ["created outer", "completed inner", "closed outer"])
+  })
+}

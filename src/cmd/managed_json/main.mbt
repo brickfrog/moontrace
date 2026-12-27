@@ -26,7 +26,7 @@ async fn main {
     // Scope synchronous instrumentation so global subscribers are restored.
     @moontrace.with_trace_state(() => {
       @moontrace.set_subscriber(exporter.subscriber())
-      @moontrace.set_span_observer(exporter.span_observer())
+      @moontrace.set_span_completion_handler(exporter.span_observer().on_closed)
       @moontrace.info("synthetic startup")
       @moontrace.with_span("synthetic request", () => {
         @moontrace.info("synthetic work")

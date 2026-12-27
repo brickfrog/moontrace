@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `set_span_completion_handler` delivers one isolated snapshot at close
+  and avoids intermediate copies for sinks that only use completed spans.
+
 ### Changed
 
 - Async transport, queues, examples and native file output now use the

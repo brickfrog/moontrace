@@ -4,7 +4,10 @@
 flamegraph and flamechart tools such as `inferno-flamegraph` and Brendan Gregg's
 `flamegraph.pl`.
 
-The exporter collects completed spans through `@moontrace.set_span_observer`.
+Install the exporter's `on_closed` callback with
+`@moontrace.set_span_completion_handler` to take one snapshot per completed
+span. To combine it with an observer that needs earlier lifecycle events,
+pass both to `compose_span_observers` and install with `set_span_observer`.
 On `flush()` it reconstructs stacks from parent IDs within each trace, sums
 the self times of identical stacks, sorts the lines and clears the buffer.
 It omits stacks with zero self time and replaces semicolons and ASCII
@@ -38,7 +41,7 @@ reduce a parent's self time, and a span without its parent starts a new stack.
 
 ```moonbit
 let exp = @flame.flame_exporter(output=fn(folded) { println(folded) })
-@moontrace.set_span_observer(exp.span_observer())
+@moontrace.set_span_completion_handler(exp.span_observer().on_closed)
 
 let root = @moontrace.span("request")
 root.enter()

@@ -310,6 +310,14 @@ Each lifecycle observer receives its own snapshot of the span, including nested
 JSON. The separate field passed to `on_recorded` and the link passed to
 `on_linked` are independent snapshots too.
 
+For a sink that only consumes completed spans, install
+`set_span_completion_handler(callback)`. Moontrace skips intermediate
+snapshots and calls the handler with one isolated snapshot at close.
+This replaces the current observer. Use `clear_span_observer()` to remove
+either kind, or `with_trace_state` to restore it after a synchronous scope.
+Keep `set_span_observer` for full lifecycle hooks, including tail sampling
+and compositions that depend on span creation.
+
 Every span gets auto-generated `trace_id` (32 hex chars) and `span_id` (16 hex chars).
 
 ### Span Levels
@@ -738,7 +746,7 @@ let exp = @otlp.exporter(
   scope~,
 )
 @moontrace.set_subscriber(exp.subscriber())
-@moontrace.set_span_observer(exp.span_observer())
+@moontrace.set_span_completion_handler(exp.span_observer().on_closed)
 
 let s = @moontrace.span("operation")
 s.enter()
@@ -1020,6 +1028,11 @@ Unsampled spans keep their IDs and propagate the cleared sampled flag through `t
 
 `redact(inner, policy?)` builds a redacted copy of the event for that subscriber. The default policy redacts fields whose names contain `password`, `token`, or `secret`; `redaction_policy(...)` can switch between replacing values and dropping fields.
 
+Span observers and completion handlers receive span data independently
+of event redaction. Filter sensitive fields, events, links, and status text
+before buffering or exporting a span. Avoid recording sensitive values when
+you can.
+
 For `log_template(Info, "received {token}", ...)`, the default redactor
 delivers `received [REDACTED]`. Drop mode removes the field and leaves the
 unresolved `{token}` in the message. A string `message_template` field tells
@@ -1047,7 +1060,7 @@ metrics from completed spans without new instrumentation:
 
 ```moonbit
 let metrics = @metrics.span_metrics()
-@moontrace.set_span_observer(metrics.observer())
+@moontrace.set_span_completion_handler(metrics.observer().on_closed)
 // ... later, e.g. from a /metrics handler:
 for series in metrics.snapshot() {
   println(series.to_json().stringify())
@@ -1171,7 +1184,7 @@ keep their individual weights. Identical stacks are summed.
 
 ```mbt
 let flame = @flame.flame_exporter(output=fn(folded) { println(folded) })
-@moontrace.set_span_observer(flame.span_observer())
+@moontrace.set_span_completion_handler(flame.span_observer().on_closed)
 
 @moontrace.with_span_ctx("request", parent => {
   @moontrace.with_child_span(parent, "db query", _child => ())

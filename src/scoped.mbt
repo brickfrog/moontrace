@@ -1,7 +1,7 @@
 ///|
 priv struct TraceStateSnapshot {
   subscriber : ((Event) -> Unit)?
-  span_observer : SpanLifecycleObserver?
+  span_observer : InstalledObserver?
   span_sampler : SpanSampler
   min_level : Level
   global_off : Bool
