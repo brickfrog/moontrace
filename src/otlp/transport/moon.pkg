@@ -1,4 +1,5 @@
 import {
+  "brickfrog/moontrace/internal/otlp_time",
   "moonbitlang/core/debug",
   "brickfrog/moontrace",
   "moonbitlang/core/async/aqueue",

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevent backwards wall-clock jumps from exporting negative span and
+  metric intervals. Saturate metric timestamps consistently in JSON and
+  protobuf and omit histogram sums for series with negative observations.
+- Preserve parsed JSON integer digits through the full signed 64-bit range
+  in OTLP attributes, including nested values.
 - Flame graphs count overlapping direct children once when computing a
   parent's self time. Only the part of each child inside its parent counts
   against that parent. Each child's own elapsed time is preserved.

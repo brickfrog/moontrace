@@ -791,10 +791,16 @@ are not retried. Successful and error response bodies within the limit remain
 available through `HttpResponse.body`; injected clients keep the same public
 interface.
 
-Moontrace event and span clocks use milliseconds. `event_to_log_record` and
-`span_to_otlp` convert these to nanoseconds once, saturating at `UInt64` maximum
-if the result cannot fit. Directly constructed `OtlpLogRecord` and `OtlpSpan`
-timestamps already use nanoseconds; JSON and protobuf encoders preserve them.
+Event, span, and metric clocks use milliseconds. OTLP encoders convert
+these to nanoseconds once and saturates at the largest `UInt64`. When the
+wall clock moves backwards, completed spans and cumulative metric points
+end no earlier than their start. An unset span end stays zero. Directly
+constructed `OtlpLogRecord` and `OtlpSpan` values already use nanoseconds.
+
+When parsed JSON retains the original digits of an integer, both encoders
+preserve its exact value through the signed 64-bit range. Digits already
+lost in a `Double` cannot be recovered. String fields stay strings, including
+IDs and values produced by the `Int64` implementation of `ToJson`.
 
 `event_to_log_record` also sets the log record's top-level `trace_id` and
 `span_id` from span-associated events, so backends can link logs to traces.
@@ -1113,8 +1119,9 @@ pub async fn run_with_metrics(meter : @metrics.Meter) -> Unit {
 Each distinct attribute set (order-insensitive) is a separate series.
 Aggregation is cumulative from the meter's creation. Counters ignore negative
 values. Histograms use OpenTelemetry's default bounds unless `bounds=` is
-given, and track count, sum, min, and max. `collect()` returns the same data as
-`MetricData` values.
+given, and track count, sum, min, and max. `collect()` retains the local
+sum. OTLP export omits a histogram point's sum if any recorded value was
+negative, even when the total is positive.
 
 ### Telemetry Events
 

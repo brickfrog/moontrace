@@ -583,13 +583,25 @@ pub fn OtlpEncoder::encode_logs(
 }
 
 ///|
+fn write_point_times(
+  writer : &@protobuf.Writer,
+  metric : @metrics.MetricData,
+) -> Unit raise {
+  protobuf_fixed64_field(writer, 2, @otlp_time.nanos(metric.start_time_ms))
+  protobuf_fixed64_field(
+    writer,
+    3,
+    @otlp_time.nanos(metric.time_ms, since=metric.start_time_ms),
+  )
+}
+
+///|
 fn write_number_data_point(
   writer : &@protobuf.Writer,
   metric : @metrics.MetricData,
   point : @metrics.MetricPoint,
 ) -> Unit raise {
-  protobuf_fixed64_field(writer, 2, milliseconds_to_nanos(metric.start_time_ms))
-  protobuf_fixed64_field(writer, 3, milliseconds_to_nanos(metric.time_ms))
+  write_point_times(writer, metric)
   protobuf_double_field(writer, 4, point.value)
   write_key_values(
     writer,
@@ -614,10 +626,11 @@ fn write_histogram_data_point(
   metric : @metrics.MetricData,
   point : @metrics.MetricPoint,
 ) -> Unit raise {
-  protobuf_fixed64_field(writer, 2, milliseconds_to_nanos(metric.start_time_ms))
-  protobuf_fixed64_field(writer, 3, milliseconds_to_nanos(metric.time_ms))
+  write_point_times(writer, metric)
   protobuf_fixed64_field(writer, 4, point.count.reinterpret_as_uint64())
-  protobuf_double_field(writer, 5, point.value)
+  if point.min >= 0.0 {
+    protobuf_double_field(writer, 5, point.value)
+  }
   write_packed_fixed64s(writer, 6, writer => {
     for count in point.bucket_counts {
       writer |> @protobuf.write_fixed64(count.reinterpret_as_uint64())
@@ -696,16 +709,6 @@ fn write_export_metrics_service_request(
       }
     })
   })
-}
-
-///|
-/// Milliseconds to nanoseconds, saturating at `UInt64` maximum.
-fn milliseconds_to_nanos(ms : UInt64) -> UInt64 {
-  if ms > 18446744073709UL {
-    18446744073709551615UL
-  } else {
-    ms * 1_000_000UL
-  }
 }
 
 ///|

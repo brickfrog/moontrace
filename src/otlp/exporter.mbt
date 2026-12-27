@@ -191,8 +191,13 @@ pub fn span_to_otlp(
     flags: @moontrace.span_trace_flags(span).to_int(),
     name: span.name,
     kind: span.kind.to_int(),
-    start_time_unix_nano: milliseconds_to_nanoseconds(span.start_time),
-    end_time_unix_nano: milliseconds_to_nanoseconds(span.end_time),
+    start_time_unix_nano: @otlp_time.nanos(span.start_time),
+    // Preserve the unset sentinel. A completed span cannot have negative duration.
+    end_time_unix_nano: if span.end_time == 0UL {
+      0UL
+    } else {
+      @otlp_time.nanos(span.end_time, since=span.start_time)
+    },
     attributes,
     events: events.map(event => {
       let (attributes, dropped) = limit_attributes(
@@ -200,7 +205,7 @@ pub fn span_to_otlp(
         limits,
       )
       OtlpSpanEvent::{
-        time_unix_nano: milliseconds_to_nanoseconds(event.timestamp),
+        time_unix_nano: @otlp_time.nanos(event.timestamp),
         name: event.name,
         attributes,
         dropped_attributes_count: dropped,

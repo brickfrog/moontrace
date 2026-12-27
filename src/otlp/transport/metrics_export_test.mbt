@@ -223,3 +223,71 @@ test "JSON responses report rejected data points" {
     ),
   )
 }
+
+///|
+test "OTLP metric times and optional histogram sums agree across encoders" {
+  let now = Ref(2_000UL)
+  let meter = @metrics.meter(clock=() => now.val)
+  meter.counter("count").add(1.0)
+  let signed = meter.histogram("signed")
+  signed.record(-2.0)
+  signed.record(3.0)
+  meter.histogram("zero").record(0.0)
+  for
+    (ms, expected) in [
+      (1_900UL, 2_000_000_000UL),
+      (2_001UL, 2_001_000_000UL),
+      (18_446_744_073_709UL, 18_446_744_073_709_000_000UL),
+      (18_446_744_073_710UL, 18_446_744_073_709_551_615UL),
+    ] {
+    now.val = ms
+    let data = meter.collect()
+    assert_eq(data[1].time_ms, ms)
+    assert_eq(data[1].points[0].value, 1.0)
+    let json = parse_payload_json(
+      unwrap_payload(@transport.json_encoder().encode_metrics(data)),
+    )
+    guard json is Object(request) else { fail("expected request") }
+    guard request.get("resourceMetrics") is Some(Array([Object(resource)])) else {
+      fail("expected one resource")
+    }
+    guard resource.get("scopeMetrics") is Some(Array([Object(scope)])) else {
+      fail("expected one scope")
+    }
+    guard scope.get("metrics") is Some(Array(metrics)) else {
+      fail("expected metrics")
+    }
+    let wire = unwrap_payload(
+      @transport.protobuf_encoder().encode_metrics(data),
+    )
+    let r = proto_fields(delimited(proto_fields(wire.body), 1)[0])
+    let s = proto_fields(delimited(r, 2)[0])
+    let pb_metrics = delimited(s, 2).map(proto_fields)
+    assert_eq(metrics.length(), 3)
+    assert_eq(pb_metrics.length(), 3)
+    for i, metric in metrics {
+      let (name, tag) = if i == 0 { ("sum", 7) } else { ("histogram", 9) }
+      guard metric is Object(fields) && fields.get(name) is Some(Object(kind)) else {
+        fail("expected \{name}")
+      }
+      guard kind.get("dataPoints") is Some(Array([Object(point)])) else {
+        fail("expected one point")
+      }
+      let pb_kind = proto_fields(delimited(pb_metrics[i], tag)[0])
+      let pb = proto_fields(delimited(pb_kind, 1)[0])
+      assert_eq(point.get("startTimeUnixNano"), Some(Json("2000000000")))
+      assert_eq(point.get("timeUnixNano"), Some(Json(expected.to_string())))
+      assert_eq(scalar(pb, 2), Some(2_000_000_000UL))
+      assert_eq(scalar(pb, 3), Some(expected))
+      if i == 1 {
+        assert_false(point.contains("sum"))
+        assert_eq(scalar(pb, 5), None)
+        assert_eq(point.get("min"), Some(Json(-2.0)))
+        assert_eq(scalar(pb, 4), Some(2UL))
+      } else if i == 2 {
+        assert_eq(point.get("sum"), Some(Json(0.0)))
+        assert_eq(scalar(pb, 5), Some(0UL))
+      }
+    }
+  }
+}
