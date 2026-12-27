@@ -750,7 +750,7 @@ pub fn span_from_remote_context(
   level? : Level,
   loc~ : SourceLoc,
 ) -> Span {
-  let s = span_with_ids_unnotified(
+  let s = span_with_ids(
     name,
     fields,
     ctx.trace_id,
@@ -768,7 +768,6 @@ pub fn span_from_remote_context(
     level~,
     enabled=span_level_enabled(level, loc),
   )
-  notify_span_created(s)
   notify_span_linked(s, {
     trace_id: ctx.trace_id,
     span_id: ctx.span_id,

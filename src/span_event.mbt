@@ -19,7 +19,11 @@ pub fn Span::add_event(
   if self.is_closed() {
     return
   }
-  self.events.push({ name, timestamp: @env.now(), fields: fields.copy(), })
+  self.events.push({
+    name,
+    timestamp: @env.now(),
+    fields: fields.map(Field::snapshot),
+  })
 }
 
 ///|

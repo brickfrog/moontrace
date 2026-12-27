@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `export_redactor` applies one policy to log subscribers, span completion
+  handlers and lifecycle observers. Opt into retaining selected integer
+  counters or suppressing free text before buffering.
 - `set_span_completion_handler` delivers one isolated snapshot at close
   and avoids intermediate copies for sinks that only use completed spans.
 
@@ -26,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reusing a field array across spans no longer carries recorded fields or
+  errors into other requests. Span fields, events and links own their nested
+  JSON, including when samplers and lifecycle log subscribers modify theirs.
 - Publish gzip archives only after compression completes. Failed and
   cancelled streams clean up their temporary output.
 - The largest `max_retries` value no longer overflows the attempt counter

@@ -70,6 +70,8 @@ pub fn event_in_span(Span, Level, String, fields? : Array[Field], loc~ : SourceL
 
 pub fn exception_fields(Error, type_name? : String) -> Array[Field]
 
+pub fn export_redactor(policy? : RedactionPolicy, count_keys? : ArrayView[String], strip_text? : Bool) -> ExportRedactor
+
 pub fn extract_headers(Map[String, String]) -> (SpanContext?, Baggage)
 
 pub fn[T : @json.ToJson] field(String, T) -> Field
@@ -338,6 +340,11 @@ pub(all) struct EventBuffer {
 pub fn EventBuffer::flush(Self) -> Unit
 pub fn EventBuffer::len(Self) -> Int32
 pub fn EventBuffer::subscriber(Self) -> (Event) -> Unit
+
+type ExportRedactor
+pub fn ExportRedactor::completion_handler(Self, (Span) -> Unit) -> (Span) -> Unit
+pub fn ExportRedactor::observer(Self, SpanLifecycleObserver) -> SpanLifecycleObserver
+pub fn ExportRedactor::subscriber(Self, (Event) -> Unit) -> (Event) -> Unit
 
 #derive(@debug.Debug)
 pub(all) struct Field {

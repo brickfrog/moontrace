@@ -153,7 +153,7 @@ pub fn span_link(
     trace_id: target.trace_id,
     span_id: target.span_id,
     kind,
-    fields: fields.copy(),
+    fields: fields.map(Field::snapshot),
     trace_state: "",
   }
 }
@@ -168,7 +168,7 @@ pub fn span_link_from_context(
     trace_id: ctx.trace_id,
     span_id: ctx.span_id,
     kind,
-    fields: fields.copy(),
+    fields: fields.map(Field::snapshot),
     trace_state: ctx.trace_state.to_header(),
   }
 }
