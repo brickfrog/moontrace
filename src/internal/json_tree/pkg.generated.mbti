@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn copy(@json.Json, sort_keys? : Bool) -> @json.Json
+pub fn copy(@json.Json, sort_keys? : Bool, filter_member? : (String, @json.Json) -> @json.Json?) -> @json.Json
 
 // Errors
 

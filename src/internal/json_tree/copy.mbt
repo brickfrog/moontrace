@@ -8,7 +8,13 @@ priv enum PendingCopy {
 /// Allocate each container before visiting its children. Even deeply nested
 /// input uses a work list instead of the caller's stack. Only metric identity
 /// needs sorted object keys. Snapshots retain the source's iteration order.
-pub fn copy(value : Json, sort_keys~ : Bool = false) -> Json {
+/// `filter_member` can replace or omit each object member before its subtree
+/// is visited. Array elements retain their positions.
+pub fn copy(
+  value : Json,
+  sort_keys~ : Bool = false,
+  filter_member? : (String, Json) -> Json?,
+) -> Json {
   match value {
     Array(_) | Object(_) => ()
     _ => return value
@@ -29,6 +35,15 @@ pub fn copy(value : Json, sort_keys~ : Bool = false) -> Json {
       _ => node
     }
   }
+  fn add(out : Map[String, Json], key : String, value : Json) -> Unit {
+    match filter_member {
+      None => out[key] = allocate(value)
+      Some(filter) =>
+        if filter(key, value) is Some(v) {
+          out[key] = allocate(v)
+        }
+    }
+  }
   let root = allocate(value)
   while pending.pop() is Some(work) {
     match work {
@@ -41,11 +56,11 @@ pub fn copy(value : Json, sort_keys~ : Bool = false) -> Json {
           let keys = members.keys().collect()
           keys.sort()
           for key in keys {
-            out[key] = allocate(members[key])
+            add(out, key, members[key])
           }
         } else {
           for key, child in members {
-            out[key] = allocate(child)
+            add(out, key, child)
           }
         }
     }

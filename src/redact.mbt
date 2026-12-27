@@ -82,79 +82,80 @@ fn should_transform_field(key : String, policy : RedactionPolicy) -> Bool {
 }
 
 ///|
-/// Apply a deny-list policy to object keys at any depth, including objects
-/// inside arrays. Scalars are returned unchanged.
-fn redact_nested_json(value : Json, policy : RedactionPolicy) -> Json {
-  match value {
-    Object(entries) => {
-      let redacted : Map[String, Json] = Map([])
-      for key, nested in entries {
-        match key_matches_deny(key, policy.deny) {
-          false => redacted.set(key, redact_nested_json(nested, policy))
-          true =>
-            match policy.mode {
-              Redact => redacted.set(key, Json(policy.placeholder))
-              Drop => ()
-            }
-        }
-      }
-      Json(redacted)
-    }
-    Array(items) => Json(items.map(item => redact_nested_json(item, policy)))
-    _ => value
+fn masked_text(policy : RedactionPolicy) -> String {
+  match policy.mode {
+    Redact => policy.placeholder
+    Drop => ""
   }
+}
+
+///|
+fn masked_value(policy : RedactionPolicy) -> Json? {
+  match policy.mode {
+    Redact => Some(Json(policy.placeholder))
+    Drop => None
+  }
+}
+
+///|
+// Traverse only retained containers. A rejected object need not be copied.
+fn redact_nested_json(
+  value : Json,
+  policy : RedactionPolicy,
+  deny : (String) -> Bool,
+) -> Json {
+  @json_tree.copy(value, filter_member=(key, child) => {
+    if deny(key) {
+      masked_value(policy)
+    } else {
+      Some(child)
+    }
+  })
 }
 
 ///|
 fn redact_field(field : Field, policy : RedactionPolicy) -> Field? {
-  match should_transform_field(field.key, policy) {
-    false =>
-      match policy.allow {
-        // An allow-listed field is passed through whole.
-        Some(_) => Some(field)
-        None =>
-          Some({
-            key: field.key,
-            value: redact_nested_json(field.value, policy),
-          })
-      }
-    true =>
-      match policy.mode {
-        Redact => Some({ key: field.key, value: Json(policy.placeholder), })
-        Drop => None
-      }
+  if should_transform_field(field.key, policy) {
+    masked_value(policy).map(value => { ..field, value, })
+  } else if policy.allow is Some(_) {
+    // The event-only allow-list passes the entire selected field.
+    Some(field.snapshot())
+  } else {
+    let value = redact_nested_json(field.value, policy, key => {
+      key_matches_deny(key, policy.deny)
+    })
+    Some({ ..field, value, })
   }
 }
 
 ///|
-fn redact_event(event : Event, policy : RedactionPolicy) -> Event {
-  let fields : Array[Field] = []
-  let mut template : String? = None
-  let mut has_metadata = false
-  for f in event.fields {
-    if f.key == "message_template" {
-      // A malformed duplicate must never restore the interpolated body.
-      has_metadata = true
-      if f.value is String(text) {
-        template = Some(text)
+// Read metadata before dropping keys, but interpolate only filtered fields.
+fn redacted_message(
+  event : Event,
+  fields : Array[Field],
+  policy : RedactionPolicy,
+) -> String {
+  if !event.fields.iter().any(f => f.key == "message_template") {
+    return event.message
+  }
+  // A malformed or removed template must never restore the original body.
+  if !should_transform_field("message_template", policy) {
+    for f in fields.rev_iter() {
+      if f.key == "message_template" && f.value is String(text) {
+        return render_template(
+          text,
+          fields.filter(f => f.key != "message_template"),
+        )
       }
     }
-    if redact_field(f, policy) is Some(redacted) {
-      fields.push(redacted)
-    }
   }
-  let message = if !has_metadata {
-    event.message
-  } else if template is Some(text) &&
-    !should_transform_field("message_template", policy) {
-    render_template(text, fields.filter(f => f.key != "message_template"))
-  } else {
-    match policy.mode {
-      Redact => policy.placeholder
-      Drop => ""
-    }
-  }
-  { ..event, message, fields, }
+  masked_text(policy)
+}
+
+///|
+fn redact_event(event : Event, policy : RedactionPolicy) -> Event {
+  let fields = event.fields.filter_map(f => redact_field(f, policy))
+  { ..event, message: redacted_message(event, fields, policy), fields, }
 }
 
 ///|

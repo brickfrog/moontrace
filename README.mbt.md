@@ -1032,11 +1032,6 @@ Unsampled spans keep their IDs and propagate the cleared sampled flag through `t
 
 `redact(inner, policy?)` builds a redacted copy of the event for that subscriber. The default policy redacts fields whose names contain `password`, `token`, or `secret`; `redaction_policy(...)` can switch between replacing values and dropping fields.
 
-Span observers and completion handlers receive span data independently
-of event redaction. Filter sensitive fields, events, links, and status text
-before buffering or exporting a span. Avoid recording sensitive values when
-you can.
-
 For `log_template(Info, "received {token}", ...)`, the default redactor
 delivers `received [REDACTED]`. Drop mode removes the field and leaves the
 unresolved `{token}` in the message. A string `message_template` field tells
@@ -1051,7 +1046,30 @@ message and any previously interpolated values stay in that text.
 Plain messages and template literals pass through as text, so keep credentials
 in structured fields.
 
-Deny-list policies also apply to keys inside JSON object and array field values at any depth, so `{"request": {"headers": {"authorization_token": ...}}}` is redacted too. An `allow` list applies only to top-level field names: an allowed field is passed through whole, and every other field is transformed. Redaction applies to events passing through the wrapped subscriber; span fields reach span observers and OTLP span export without it.
+With `redact`, deny-list policies also filter keys inside nested objects
+and arrays. An allow list passes selected top-level fields whole. This
+wrapper affects only events delivered to that subscriber.
+
+### Filtering both logs and spans
+
+Use one `export_redactor` on both paths before buffering. For example, a
+close-only OTLP exporter can filter each span and log independently.
+
+```moonbit
+let sink = @otlp.exporter()
+let filter = @moontrace.export_redactor()
+@moontrace.set_subscriber(filter.subscriber(sink.subscriber()))
+@moontrace.set_span_completion_handler(
+  filter.completion_handler(sink.span_observer().on_closed),
+)
+```
+
+This filters span attributes, event fields, link fields and nested JSON.
+It also protects recorded error text and removes trace state from exported
+copies. Names and ordinary log text remain visible by default. Use
+`strip_text=true` to suppress them. The [redaction guide](docs/redaction.md)
+shows how to preserve selected numeric token counts and how to wrap a full
+lifecycle observer before tail sampling.
 
 `tail_sampler(observer, policy=tail_policy(...))` buffers whole traces and keeps them only if they errored, ran slowly, or match a custom policy.
 
