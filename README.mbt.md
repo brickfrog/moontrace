@@ -791,8 +791,21 @@ are not retried. Successful and error response bodies within the limit remain
 available through `HttpResponse.body`; injected clients keep the same public
 interface.
 
-Event, span, and metric clocks use milliseconds. OTLP encoders convert
-these to nanoseconds once and saturates at the largest `UInt64`. When the
+The transport retries network errors, timeouts, and HTTP 429, 502, 503, and
+504. It honors `Retry-After` in seconds or as an
+[HTTP date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7).
+Zero and past dates yield immediately. A delay over five minutes ends the
+batch with `success=false`, the original status, and `retry_class=Retryable`.
+`parse_retry_after_ms` exposes the full delay up to the largest `Int32`,
+so injected clients can preserve the same distinction.
+
+Without a valid hint, retries pick a random delay in the upper half of a
+window that starts at `base_backoff_ms`, doubles after each failure, and
+stops growing at five minutes. Set `base_backoff_ms=0` for a cooperative
+yield. Wrap the export in `@async.with_timeout` for a shorter overall deadline.
+
+Event, span, and metric clocks use milliseconds. OTLP conversion scales
+them to nanoseconds once and saturates at the largest `UInt64`. When the
 wall clock moves backwards, completed spans and cumulative metric points
 end no earlier than their start. An unset span end stays zero. Directly
 constructed `OtlpLogRecord` and `OtlpSpan` values already use nanoseconds.

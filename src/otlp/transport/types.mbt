@@ -37,9 +37,6 @@ pub(all) enum RetryClass {
 }
 
 ///|
-const MAX_RETRY_AFTER_MS : Int32 = 300000
-
-///|
 pub fn classify_status(status_code : Int32) -> RetryClass {
   if status_code >= 200 && status_code < 300 {
     Success
@@ -128,39 +125,6 @@ pub fn default_headers() -> Map[String, String] {
 }
 
 ///|
-pub fn parse_retry_after_ms(headers : Map[String, String]) -> Int32? {
-  match headers.get("retry-after") {
-    Some(value) => parse_retry_after_value_ms(value)
-    None =>
-      match headers.get("Retry-After") {
-        Some(value) => parse_retry_after_value_ms(value)
-        None => None
-      }
-  }
-}
-
-///|
-fn parse_retry_after_value_ms(value : String) -> Int32? {
-  let trimmed = value.trim()
-  if trimmed.is_empty() {
-    None
-  } else {
-    // Only the delay-seconds Retry-After form is supported here. HTTP-date or
-    // otherwise unparseable values safely fall back to exponential backoff.
-    let seconds = @string.parse_int(trimmed, radix=10) catch {
-      _ => return None
-    }
-    if seconds < 0 {
-      None
-    } else if seconds > MAX_RETRY_AFTER_MS / 1000 {
-      Some(MAX_RETRY_AFTER_MS)
-    } else {
-      Some(seconds * 1000)
-    }
-  }
-}
-
-///|
 fn copy_headers(headers : Map[String, String]) -> Map[String, String] {
   headers.copy()
 }
@@ -176,44 +140,5 @@ fn join_url(endpoint : String, path : String) -> String {
     endpoint + path
   } else {
     endpoint + "/" + path
-  }
-}
-
-///|
-fn retry_delay_ms(
-  retry_after_ms : Int32?,
-  base_backoff_ms : Int32,
-  attempts : Int32,
-) -> Int32 {
-  match retry_after_ms {
-    Some(delay) => clamp_retry_delay_ms(delay)
-    None => exponential_backoff_ms(base_backoff_ms, attempts)
-  }
-}
-
-///|
-fn exponential_backoff_ms(base_backoff_ms : Int32, attempts : Int32) -> Int32 {
-  if base_backoff_ms <= 0 {
-    0
-  } else {
-    let mut delay = clamp_retry_delay_ms(base_backoff_ms)
-    for _ in 1..<attempts {
-      if delay >= MAX_RETRY_AFTER_MS / 2 {
-        return MAX_RETRY_AFTER_MS
-      }
-      delay = delay * 2
-    }
-    clamp_retry_delay_ms(delay)
-  }
-}
-
-///|
-fn clamp_retry_delay_ms(delay_ms : Int32) -> Int32 {
-  if delay_ms < 0 {
-    0
-  } else if delay_ms > MAX_RETRY_AFTER_MS {
-    MAX_RETRY_AFTER_MS
-  } else {
-    delay_ms
   }
 }

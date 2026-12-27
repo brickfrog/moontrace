@@ -15,7 +15,18 @@ async fn with_response_server(
         }
         // Deliberately cased to match neither `Retry-After` nor `retry-after`:
         // header lookup must be case-insensitive.
-        conn.send_response(200, "OK", extra_headers={ "Retry-after": "2" })
+        match request.path {
+          "/exhausted" =>
+            conn.send_response(503, "Unavailable", extra_headers={
+              "Retry-after": "301",
+            })
+          "/past" =>
+            conn.send_response(503, "Unavailable", extra_headers={
+              "Retry-after": "Sun, 06 Nov 1994 08:49:37 GMT",
+            })
+          _ =>
+            conn.send_response(200, "OK", extra_headers={ "Retry-after": "2" })
+        }
         match request.path {
           "/partial" =>
             conn.text.write(
@@ -177,4 +188,33 @@ async test "malformed URLs and unsupported schemes are terminal request errors" 
       _ => abort("invalid URI must not be retried")
     }
   }
+}
+
+///|
+#cfg(target="native")
+async test "HTTP client parses dates and never shortens a long server delay" {
+  @async.with_timeout(2000, () => {
+    let requests = Ref(0)
+    with_response_server(requests, endpoint => {
+      let client = @transport.async_http_client()
+      let response = expect_http_response(
+        client.post(endpoint + "/past", "{}", {}),
+      )
+      assert_eq(response.retry_after_ms, Some(0))
+      let tx = @transport.transport(
+        client,
+        endpoint,
+        max_retries=3,
+        base_backoff_ms=0,
+      )
+      let outcome = unwrap_outcome(
+        tx.export_json(endpoint + "/exhausted", "{}"),
+      )
+      assert_false(outcome.success)
+      assert_eq(outcome.attempts, 1)
+      assert_eq(outcome.status_code, Some(503))
+      assert_retry_class(outcome.retry_class, @transport.Retryable)
+      assert_eq(requests.val, 2)
+    })
+  })
 }

@@ -14,9 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   standalone async 0.22.5 together with Moontrace to avoid mixing schedulers.
   The HTTP client reports malformed and unsupported URLs as invalid requests.
   Gzip file rotation now streams input through the bundled encoder.
+- OTLP retries use exponential backoff with jitter in the absence of a
+  valid server delay. `parse_retry_after_ms` recognizes HTTP dates, matches
+  header names case-insensitively and saturates at `Int32` maximum. The
+  transport ends the batch when the requested wait exceeds five minutes.
 
 ### Fixed
 
+- The largest `max_retries` value no longer overflows the attempt counter
+  before the first request.
 - Prevent backwards wall-clock jumps from exporting negative span and
   metric intervals. Saturate metric timestamps consistently in JSON and
   protobuf and omit histogram sums for series with negative observations.
