@@ -1,5 +1,7 @@
 ///|
 /// A unit of work with timing, fields, status, and trace context.
+/// Span constructors, records, events and links snapshot supplied fields,
+/// including nested JSON. Callers can reuse their field arrays.
 ///
 /// `level` is the optional verbosity given at creation. `enabled` is false
 /// when that level was filtered out for the creating package; a disabled span
@@ -48,28 +50,7 @@ pub fn span(
   level? : Level,
   loc~ : SourceLoc,
 ) -> Span {
-  let trace_id = next_trace_id()
-  let s = {
-    name,
-    fields,
-    links: [],
-    events: [],
-    trace_id,
-    span_id: next_span_id(),
-    parent_span_id: "",
-    trace_flags: sampled_trace_flags(trace_id, name, kind, fields),
-    trace_state: TraceState::empty(),
-    kind,
-    start_time: @env.now(),
-    end_time: (0 : UInt64),
-    active: false,
-    status: Unset,
-    status_message: "",
-    level,
-    enabled: span_level_enabled(level, loc),
-  }
-  notify_span_created(s)
-  s
+  span_with_trace(name, next_trace_id(), fields~, kind~, level?, loc~)
 }
 
 ///|
@@ -83,27 +64,16 @@ pub fn span_with_trace(
   level? : Level,
   loc~ : SourceLoc,
 ) -> Span {
-  let s = {
+  span_with_ids(
     name,
     fields,
-    links: [],
-    events: [],
     trace_id,
-    span_id: next_span_id(),
-    parent_span_id: "",
-    trace_flags: sampled_trace_flags(trace_id, name, kind, fields),
-    trace_state: TraceState::empty(),
+    "",
     kind,
-    start_time: @env.now(),
-    end_time: (0 : UInt64),
-    active: false,
-    status: Unset,
-    status_message: "",
-    level,
-    enabled: span_level_enabled(level, loc),
-  }
-  notify_span_created(s)
-  s
+    trace_flags=sampled_trace_flags(trace_id, name, kind, fields),
+    level~,
+    enabled=span_level_enabled(level, loc),
+  )
 }
 
 ///|
@@ -174,36 +144,9 @@ fn span_with_ids(
   level~ : Level? = None,
   enabled~ : Bool = true,
 ) -> Span {
-  let s = span_with_ids_unnotified(
+  let s = {
     name,
-    fields,
-    trace_id,
-    parent_span_id,
-    kind,
-    trace_flags~,
-    trace_state~,
-    level~,
-    enabled~,
-  )
-  notify_span_created(s)
-  s
-}
-
-///|
-fn span_with_ids_unnotified(
-  name : String,
-  fields : Array[Field],
-  trace_id : String,
-  parent_span_id : String,
-  kind : SpanKind,
-  trace_flags~ : Int32 = 0,
-  trace_state~ : TraceState = TraceState::empty(),
-  level~ : Level? = None,
-  enabled~ : Bool = true,
-) -> Span {
-  {
-    name,
-    fields,
+    fields: fields.map(Field::snapshot),
     links: [],
     events: [],
     trace_id,
@@ -220,6 +163,8 @@ fn span_with_ids_unnotified(
     level,
     enabled,
   }
+  notify_span_created(s)
+  s
 }
 
 ///|
@@ -239,8 +184,7 @@ pub fn Span::enter(self : Span) -> Unit {
   if !self.enabled {
     return
   }
-  let enter_fields = self.fields.copy()
-  emit(Trace, "span.enter \{self.name}", enter_fields)
+  emit(Trace, "span.enter \{self.name}", () => self.fields.map(Field::snapshot))
 }
 
 ///|
@@ -255,19 +199,17 @@ pub fn Span::exit(self : Span) -> Unit {
     notify_span_closed(self)
     return
   }
-  let duration = self.duration()
-  let exit_fields = self.fields.copy()
-  exit_fields.push({ key: "duration_ns", value: Json(duration), })
-  if self.status != Unset {
-    exit_fields.push({ key: "status", value: self.status.to_json(), })
-    if !self.status_message.is_empty() {
-      exit_fields.push({
-        key: "status_message",
-        value: Json(self.status_message),
-      })
+  emit(Trace, "span.exit \{self.name}", () => {
+    let fields = self.fields.map(Field::snapshot)
+    fields.push({ key: "duration_ns", value: Json(self.duration()), })
+    if self.status != Unset {
+      fields.push({ key: "status", value: self.status.to_json(), })
+      if !self.status_message.is_empty() {
+        fields.push({ key: "status_message", value: Json(self.status_message), })
+      }
     }
-  }
-  emit(Trace, "span.exit \{self.name}", exit_fields)
+    fields
+  })
   notify_span_closed(self)
 }
 

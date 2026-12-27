@@ -306,6 +306,10 @@ Spans are single-use lifecycles: `exit()` closes a span, and later `enter()`/`ex
 The legacy `duration_ns` field currently contains the same millisecond value as
 `duration()`; its name does not imply a unit conversion.
 
+You can reuse a field array across requests. Span creation, recording, events
+and links each copy their input fields, including nested JSON. A sampler or
+a subscriber handling a span's enter or exit log gets a separate copy.
+
 Each lifecycle observer receives its own snapshot of the span, including nested
 JSON. The separate field passed to `on_recorded` and the link passed to
 `on_linked` are independent snapshots too.

@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reusing a field array across spans no longer carries recorded fields or
+  errors into other requests. Span fields, events and links own their nested
+  JSON, including when samplers and lifecycle log subscribers modify theirs.
 - Publish gzip archives only after compression completes. Failed and
   cancelled streams clean up their temporary output.
 - The largest `max_retries` value no longer overflows the attempt counter

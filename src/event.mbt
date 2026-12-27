@@ -107,7 +107,8 @@ fn dispatch(event : Event) -> Unit {
 }
 
 ///|
-fn emit(level : Level, msg : String, fields : Array[Field]) -> Unit {
+// Materialize the lifecycle snapshot only when a subscriber will receive it.
+fn emit(level : Level, msg : String, fields : () -> Array[Field]) -> Unit {
   if global_off.val || level < global_min_level.val {
     return
   }
@@ -116,7 +117,7 @@ fn emit(level : Level, msg : String, fields : Array[Field]) -> Unit {
       f(Event::{
         level,
         message: msg,
-        fields: merge_fields(fields),
+        fields: merge_fields(fields()),
         timestamp: @env.now(),
         source: "",
         file: "",

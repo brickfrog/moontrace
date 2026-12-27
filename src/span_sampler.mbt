@@ -120,7 +120,7 @@ fn sampled_trace_flags(
     trace_id,
     name,
     kind,
-    fields: fields.copy(),
+    fields: fields.map(Field::snapshot),
     parent,
     parent_is_remote,
   })
