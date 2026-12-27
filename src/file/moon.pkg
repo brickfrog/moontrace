@@ -1,10 +1,12 @@
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/random",
   "brickfrog/moontrace",
   "moonbitlang/core/async",
   "moonbitlang/core/async/aqueue",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/compress/gzip",
   "moonbitlang/core/encoding/utf8",
 }

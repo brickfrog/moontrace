@@ -539,17 +539,34 @@ async fn FileSubscriber::gzip_file(
     create_mode=@fs.CreateMode::OpenExisting,
   )
   defer reader.close()
-  let writer = @fs.open(
-    destination,
-    mode=@fs.Mode::WriteOnly,
-    create_mode=@fs.CreateMode::CreateOrTruncate,
+  publish_gzip(reader, destination)
+}
+
+///|
+// Stage in the destination directory so a single rename publishes the
+// finished stream. The caller removes the raw rotation only on success.
+#cfg(target="native")
+async fn publish_gzip(reader : &@io.BinaryReader, destination : String) -> Unit {
+  let (dir, _) = split_dir(destination)
+  let temp = dir +
+    "/.moontrace-" +
+    @random.uint64().to_string(radix=16) +
+    ".tmp"
+  let writer = @fs.create(
+    temp,
+    allow_existing=false,
     permission=FILE_PERMISSION,
   )
-  defer writer.close()
-  let encoder = @gzip.StreamEncoder(writer)
-  encoder.write_reader(reader)
-  encoder.end()
-  @async.sleep(0)
+  let mut published = false
+  defer (if !published { @fs.remove(temp, allow_missing=true) })
+  {
+    defer writer.close()
+    let encoder = @gzip.StreamEncoder(writer)
+    encoder.write_reader(reader)
+    encoder.end()
+  }
+  @fs.rename(temp, destination, replace=false)
+  published = true
 }
 
 ///|

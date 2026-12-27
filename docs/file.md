@@ -34,7 +34,10 @@ let files = @file.file_subscriber(
 By default rotation is size-based. When the active file crosses
 `max_size_bytes`, it is renamed to `path.1`, older rotated files are shifted
 up, and files beyond `max_files` are removed. With `gzip=true`, rotated files
-are written as `path.N.gz` and the temporary uncompressed rotation is removed.
+are written to a temporary file next to the log and renamed to `path.N.gz`
+when compression finishes. Only then is the raw rotation removed. A failed
+or cancelled stream leaves the raw rotation in place for recovery. The same
+applies to dated archives.
 
 ## Time-based rotation
 
