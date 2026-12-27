@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Async transport, queues, examples and native file output now use the
+  compiler's bundled `moonbitlang/core/async`. Migrate applications using
+  standalone async 0.22.5 together with Moontrace to avoid mixing schedulers.
+  The HTTP client reports malformed and unsupported URLs as invalid requests.
+  Gzip file rotation now streams input through the bundled encoder.
+
 ### Fixed
 
 - Flame graphs count overlapping direct children once when computing a

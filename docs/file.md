@@ -75,9 +75,9 @@ rename of the active file and retains its mode.
 The subscriber does not change the permissions of an existing active file. If
 the configured path already exists, its mode and ownership remain the caller's
 responsibility. The caller is also responsible for the ownership and
-permissions of the parent directory. The underlying `moonbitlang/async/fs`
+permissions of the parent directory. The underlying `moonbitlang/core/async/fs`
 permission argument is ignored on Windows.
 
-The file subscriber uses `moonbitlang/async/fs` and is only supported on the
+The file subscriber uses `moonbitlang/core/async/fs` and is only supported on the
 native target. Constructing it on other targets aborts immediately with a clear
 unsupported-target error instead of returning a subscriber that drops events.

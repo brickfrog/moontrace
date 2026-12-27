@@ -136,9 +136,7 @@ async fn OtlpHttpTransport::export_body_impl(
     NoCompression => body
     GzipCompression => {
       set_header_ci(headers, "Content-Encoding", "gzip")
-      gzip_bytes(body) catch {
-        err => return Err(Request("gzip compression failed: \{err}"))
-      }
+      gzip_bytes(body)
     }
   }
   let max_attempts = self.max_retries + 1

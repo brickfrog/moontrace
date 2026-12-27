@@ -29,8 +29,7 @@ fn lines(messages : Array[String]) -> String {
 ///|
 #cfg(target="native")
 fn string_bytes(data : String) -> Int32 {
-  let payload : &@io.Data = data
-  payload.binary().length()
+  @utf8.encode(data).length()
 }
 
 ///|
@@ -39,7 +38,7 @@ async fn with_temp_log(f : async (String) -> Unit) -> Unit {
   @async.with_task_group(group => {
     let dir = @fs.tmpdir(prefix="moontrace-file")
     group.add_defer(() => {
-      @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+      @async.protect_from_cancel(() => @fs.remove(dir, recursive=true))
     })
     f(dir + "/events.log")
   })
@@ -55,7 +54,7 @@ async test "append writes json lines in order after flush" {
       sink(test_event("one"))
       sink(test_event("two"))
       subscriber.flush()
-      assert_eq(@fs.read_file(path).text(), lines(["one", "two"]))
+      assert_eq(@fs.read_text(path), lines(["one", "two"]))
       assert_eq(subscriber.written(), 2)
       assert_eq(subscriber.dropped(), 0)
     })
@@ -72,10 +71,7 @@ async test "flush without worker drains queued lines" {
       sink(test_event("no-worker-one"))
       sink(test_event("no-worker-two"))
       subscriber.flush()
-      assert_eq(
-        @fs.read_file(path).text(),
-        lines(["no-worker-one", "no-worker-two"]),
-      )
+      assert_eq(@fs.read_text(path), lines(["no-worker-one", "no-worker-two"]))
       assert_eq(subscriber.written(), 2)
     })
   })
@@ -97,9 +93,9 @@ async test "rotation creates rotated file and fresh active file" {
       sink(test_event("before"))
       sink(test_event("after"))
       subscriber.flush()
-      assert_eq(@fs.read_file(path + ".1").text(), expected)
+      assert_eq(@fs.read_text(path + ".1"), expected)
       assert_true(@fs.exists(path))
-      assert_eq(@fs.read_file(path).text(), "")
+      assert_eq(@fs.read_text(path), "")
     })
   })
 }
@@ -121,8 +117,8 @@ async test "retention deletes rotated files beyond max_files" {
       sink(test_event("three"))
       sink(test_event("four"))
       subscriber.flush()
-      assert_eq(@fs.read_file(path + ".1").text(), event_line("four"))
-      assert_eq(@fs.read_file(path + ".2").text(), event_line("three"))
+      assert_eq(@fs.read_text(path + ".1"), event_line("four"))
+      assert_eq(@fs.read_text(path + ".2"), event_line("three"))
       assert_true(!@fs.exists(path + ".3"))
     })
   })
@@ -130,10 +126,11 @@ async test "retention deletes rotated files beyond max_files" {
 
 ///|
 #cfg(target="native")
-async test "gzip compresses rotated files" {
+async test "gzip streams a multi-chunk UTF-8 rotation without losing bytes" {
   @async.with_timeout(1000, () => {
     with_temp_log(path => {
-      let expected = event_line("compressed")
+      let message = "trace界🌙".repeat(16000)
+      let expected = event_line(message)
       let subscriber = @file.file_subscriber(
         path,
         max_size_bytes=1,
@@ -142,7 +139,7 @@ async test "gzip compresses rotated files" {
         max_batch=1,
       )
       let sink = subscriber.subscriber()
-      sink(test_event("compressed"))
+      sink(test_event(message))
       subscriber.flush()
       assert_true(@fs.exists(path + ".1.gz"))
       assert_true(!@fs.exists(path + ".1"))
@@ -152,7 +149,10 @@ async test "gzip compresses rotated files" {
         create_mode=@fs.CreateMode::OpenExisting,
       )
       defer compressed.close()
-      assert_eq(@gzip.Decoder(compressed).read_all().text(), expected)
+      assert_eq(
+        @utf8.decode(@gzip.StreamDecoder(compressed).read_all()),
+        expected,
+      )
     })
   })
 }
@@ -164,7 +164,7 @@ async test "bounded batches drain bursts and overflow counts drops" {
     @async.with_task_group(group => {
       let dir = @fs.tmpdir(prefix="moontrace-file")
       group.add_defer(() => {
-        @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+        @async.protect_from_cancel(() => @fs.remove(dir, recursive=true))
       })
       let path = dir + "/events.log"
       let subscriber = @file.file_subscriber(
@@ -180,7 +180,7 @@ async test "bounded batches drain bursts and overflow counts drops" {
       let messages = ["m0", "m1", "m2", "m3", "m4", "m5", "m6"]
       messages.each(fn(message) { sink(test_event(message)) })
       subscriber.flush()
-      assert_eq(@fs.read_file(path).text(), lines(messages))
+      assert_eq(@fs.read_text(path), lines(messages))
       assert_eq(subscriber.written(), 7)
       assert_eq(subscriber.dropped(), 0)
       subscriber.shutdown()
@@ -201,10 +201,7 @@ async test "bounded batches drain bursts and overflow counts drops" {
       overflow.flush()
       assert_eq(overflow.dropped(), 2)
       assert_eq(overflow.written(), 2)
-      assert_eq(
-        @fs.read_file(overflow_path).text(),
-        lines(["keep-one", "keep-two"]),
-      )
+      assert_eq(@fs.read_text(overflow_path), lines(["keep-one", "keep-two"]))
     })
   })
 }
@@ -218,7 +215,7 @@ async test "shutdown without worker drains queued lines and returns" {
       let sink = subscriber.subscriber()
       sink(test_event("shutdown-no-worker"))
       subscriber.shutdown()
-      assert_eq(@fs.read_file(path).text(), lines(["shutdown-no-worker"]))
+      assert_eq(@fs.read_text(path), lines(["shutdown-no-worker"]))
       assert_eq(subscriber.written(), 1)
     })
   })
@@ -231,7 +228,7 @@ async test "flush after stopped worker returns without spinning" {
     @async.with_task_group(group => {
       let dir = @fs.tmpdir(prefix="moontrace-file")
       group.add_defer(() => {
-        @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+        @async.protect_from_cancel(() => @fs.remove(dir, recursive=true))
       })
       let subscriber = @file.file_subscriber(dir, max_batch=1)
       let sink = subscriber.subscriber()
@@ -260,7 +257,7 @@ async test "shutdown flushes queued lines and drops future events" {
     @async.with_task_group(group => {
       let dir = @fs.tmpdir(prefix="moontrace-file")
       group.add_defer(() => {
-        @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+        @async.protect_from_cancel(() => @fs.remove(dir, recursive=true))
       })
       let path = dir + "/events.log"
       let subscriber = @file.file_subscriber(
@@ -274,12 +271,12 @@ async test "shutdown flushes queued lines and drops future events" {
       sink(test_event("queued-one"))
       sink(test_event("queued-two"))
       subscriber.shutdown()
-      assert_eq(@fs.read_file(path).text(), lines(["queued-one", "queued-two"]))
+      assert_eq(@fs.read_text(path), lines(["queued-one", "queued-two"]))
       let dropped_before = subscriber.dropped()
       sink(test_event("after-shutdown"))
       assert_eq(subscriber.dropped(), dropped_before + 1)
       assert_eq(subscriber.written(), 2)
-      assert_eq(@fs.read_file(path).text(), lines(["queued-one", "queued-two"]))
+      assert_eq(@fs.read_text(path), lines(["queued-one", "queued-two"]))
     })
   })
 }

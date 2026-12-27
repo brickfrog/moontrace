@@ -74,7 +74,7 @@ request and async context explicit.
   polymorphism on synchronous wrappers when non-raising callers must remain so.
 - Use `assert_eq(a, b)`, not a macro-style `assert_eq!(a, b)`.
 - Alias imports when short names conflict. Avoid naming a package `io` when
-  using `moonbitlang/async/io`; `span_async` avoids clashing with `@async`.
+  using `moonbitlang/core/async/io`; `span_async` avoids clashing with `@async`.
 
 ## State and async behavior
 

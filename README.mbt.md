@@ -12,6 +12,20 @@ Inspired by Rust's [tracing](https://github.com/tokio-rs/tracing) crate and [log
 moon add brickfrog/moontrace
 ```
 
+### Async compatibility
+
+This branch uses the async runtime bundled with the compiler. It is tested
+with MoonBit 1.0.0-rc3+59b6157b9. For queues, file subscribers and OTLP
+transport, import `moonbitlang/core/async` in your application and migrate
+any older standalone async dependencies together. An application using
+`moonbitlang/async@0.22.5` and the bundled runtime can compile and then
+abort when it suspends. See the [async migration guide](https://github.com/moonbitlang/core/blob/main/async/MIGRATION.md).
+
+The native and JS HTTP clients use the bundled HTTP package. File output is
+native only. On Wasm GC you can create spans, encode payloads and enqueue
+synchronously. Running async workers requires a backend with an event loop.
+Gzip uses the experimental core compression package internally.
+
 ## Quick Start
 
 Add the packages used below to your application's `moon.pkg`:
@@ -512,7 +526,7 @@ pub async fn async_work(parent : @moontrace.Span) -> Unit {
 For async closures that should keep a span active across `@async.sleep`,
 `@async.pause`, or task-group cancellation, use the optional
 `brickfrog/moontrace/span_async` package. It intentionally avoids the package
-name `async` so applications can still import `moonbitlang/async` as `@async`.
+name `async` so applications can still import `moonbitlang/core/async` as `@async`.
 
 ```mbt
 pub async fn handle_request() -> Unit {

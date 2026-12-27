@@ -8,9 +8,9 @@ async fn with_response_server(
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
     group.add_defer(() => server.close())
     group.spawn_bg(no_wait=true, () => {
-      server.run_forever((request, request_body, conn) => {
+      server.run_forever((request, conn) => {
         requests.val += 1
-        while request_body.read_some() is Some(_) {
+        while conn.read() is Some(_) {
 
         }
         // Deliberately cased to match neither `Retry-After` nor `retry-after`:
@@ -18,22 +18,22 @@ async fn with_response_server(
         conn.send_response(200, "OK", extra_headers={ "Retry-after": "2" })
         match request.path {
           "/partial" =>
-            conn.write(
+            conn.text.write(
               "{\"partialSuccess\":{\"rejectedSpans\":\"2\",\"errorMessage\":\"synthetic rejection\"}}",
             )
-          "/small" => conn.write("small response")
-          "/exact" => conn.write("x".repeat(64 * 1024))
-          "/oversized" => conn.write("x".repeat(64 * 1024 + 1))
+          "/small" => conn.text.write("small response")
+          "/exact" => conn.text.write("x".repeat(64 * 1024))
+          "/oversized" => conn.text.write("x".repeat(64 * 1024 + 1))
           "/slow" => {
-            conn.flush()
+            conn.flush_partial_data()
             @async.sleep(100)
-            conn.write("too late")
+            conn.text.write("too late")
           }
-          _ => conn.write("unknown path")
+          _ => conn.text.write("unknown path")
         }
       })
     })
-    f("http://127.0.0.1:\{server.addr.port()}")
+    f("http://127.0.0.1:\{server.local_addr().port}")
   })
 }
 
@@ -164,4 +164,17 @@ async test "HTTP consumer receives collector partial rejection exactly once" {
       assert_eq(requests.val, 1)
     })
   })
+}
+
+///|
+#cfg(target="native")
+async test "malformed URLs and unsupported schemes are terminal request errors" {
+  let client = @transport.async_http_client()
+  defer client.shutdown()
+  for url in ["missing-scheme", "ftp://synthetic.invalid"] {
+    match client.post(url, "{}", {}) {
+      Err(@transport.Request(_)) => ()
+      _ => abort("invalid URI must not be retried")
+    }
+  }
 }

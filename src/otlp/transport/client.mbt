@@ -15,16 +15,19 @@ const RESPONSE_READ_CHUNK_BYTES : Int32 = 8 * 1024
 ///|
 #cfg(any(target="native", target="js"))
 async fn read_bounded_response_body(
-  client : @http.Client,
+  client : @http.ClientConnection,
 ) -> Result[Bytes, TransportError] {
   let body : Array[Byte] = []
-  while client.read_some(max_len=RESPONSE_READ_CHUNK_BYTES) is Some(chunk) {
-    if body.length() + chunk.length() > MAX_RESPONSE_BODY_BYTES {
+  let chunk = FixedArray::make(RESPONSE_READ_CHUNK_BYTES, b'\x00')
+  while true {
+    let n = client.read_into(chunk.mut_view())
+    if n == 0 {
+      break
+    }
+    if body.length() + n > MAX_RESPONSE_BODY_BYTES {
       return Err(Request("HTTP response body exceeds 65536 bytes"))
     }
-    for byte in chunk.iter() {
-      body.push(byte)
-    }
+    body.append(chunk[:n])
   }
   Ok(Bytes::from_array(body[:]))
 }
@@ -41,7 +44,7 @@ pub fn AsyncHttpClient::shutdown(self : AsyncHttpClient) -> Unit {
 }
 
 ///|
-/// `moonbitlang/async/http` keys headers by `CaseInsensitiveString`, while the
+/// `moonbitlang/core/async/http` keys headers by `CaseInsensitiveString`, while the
 /// `OtlpHttpClient` trait exposes plain `Map[String, String]` to callers.
 #cfg(any(target="native", target="js"))
 fn to_http_headers(
@@ -60,7 +63,7 @@ fn to_http_headers(
 async fn AsyncHttpClient::send(
   self : AsyncHttpClient,
   url : String,
-  content : &@io.Data,
+  content : Bytes,
   headers : Map[String, String],
 ) -> Result[HttpBytesResponse, TransportError] {
   if self.is_shut_down {
@@ -86,9 +89,7 @@ async fn AsyncHttpClient::send(
   }) catch {
     @async.TimeoutError =>
       Err(Timeout("HTTP request timed out after \{self.timeout_ms}ms"))
-    @http.InvalidFormat => Err(Request("invalid HTTP URL"))
-    @http.UnsupportedProtocol(protocol) =>
-      Err(Request("unsupported HTTP protocol: " + protocol))
+    @http.UriParseError::_ => Err(Request("invalid HTTP URL"))
     err => Err(Network("\{err}"))
   }
 }
@@ -101,7 +102,7 @@ pub impl OtlpHttpClient for AsyncHttpClient with fn post(
   body,
   headers,
 ) {
-  match self.send(url, body, headers) {
+  match self.send(url, @utf8.encode(body), headers) {
     Ok(response) => {
       let text = @utf8.decode(response.body) catch {
         _ => return Err(Network("HTTP response body is not valid UTF-8"))
@@ -138,7 +139,7 @@ pub impl OtlpHttpClient for AsyncHttpClient with fn post(
   if self.is_shut_down {
     Err(Request("HTTP client is shut down"))
   } else {
-    Err(Request("moonbitlang/async/http is not available on this target"))
+    Err(Request("moonbitlang/core/async/http is not available on this target"))
   }
 }
 
@@ -153,7 +154,7 @@ pub impl OtlpHttpClient for AsyncHttpClient with fn post_bytes(
   if self.is_shut_down {
     Err(Request("HTTP client is shut down"))
   } else {
-    Err(Request("moonbitlang/async/http is not available on this target"))
+    Err(Request("moonbitlang/core/async/http is not available on this target"))
   }
 }
 

@@ -43,6 +43,14 @@ jobs:
       - name: Test (wasm-gc)
         run: moon test --target wasm-gc
 
+      - name: Run consumer executables with the bundled scheduler
+        working-directory: .github/consumers
+        run: |
+          moon run retry --target native --deny-warn
+          moon run retry --target js --deny-warn
+          moon run queue_log --target wasm-gc --deny-warn
+          moon fmt --check retry queue_log
+
       - name: Run synthetic tracing examples (native)
         run: |
           moon run src/cmd/managed_json --target native

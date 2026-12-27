@@ -8,22 +8,17 @@ async test "managed HTTP shutdown drains through a slow retrying synthetic colle
       let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
       group.add_defer(() => server.close())
       group.spawn_bg(no_wait=true, () => {
-        server.run_forever((request, body, conn) => {
+        server.run_forever((request, conn) => {
           requests.push(request.path)
-          let data = StringBuilder()
-          while body.read_some() is Some(chunk) {
-            data.write_string(@utf8.decode(chunk))
-          }
-          payloads.push(data.to_string())
-          @async.sleep(20)
+          payloads.push(@utf8.decode(conn.read_all()))
           if requests.length() == 1 {
             conn.send_response(503, "Unavailable", extra_headers={
               "Retry-After": "0",
             })
-            conn.write("{}")
+            conn.text.write("{}")
           } else {
             conn.send_response(200, "OK")
-            conn.write(
+            conn.text.write(
               if request.path == "/v1/traces" {
                 "{\"partialSuccess\":{\"rejectedSpans\":\"1\",\"errorMessage\":\"synthetic rejection\"}}"
               } else {
@@ -37,7 +32,7 @@ async test "managed HTTP shutdown drains through a slow retrying synthetic colle
       defer client.shutdown()
       let tx = @transport.transport(
         client,
-        "http://127.0.0.1:\{server.addr.port()}",
+        "http://127.0.0.1:\{server.local_addr().port}",
         max_retries=1,
         base_backoff_ms=0,
       )
@@ -80,21 +75,24 @@ async test "managed cancellation interrupts a slow HTTP response without retry" 
       let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
       group.add_defer(() => server.close())
       group.spawn_bg(no_wait=true, () => {
-        server.run_forever((_request, body, conn) => {
+        server.run_forever((_request, conn) => {
           requests.val += 1
-          while body.read_some() is Some(_) {
+          while conn.read() is Some(_) {
 
           }
           conn.send_response(200, "OK")
-          conn.flush()
+          conn.flush_partial_data()
           @async.sleep(1000)
-          conn.write("{}")
+          conn.text.write("{}")
         })
       })
       let client = @transport.async_http_client(timeout_ms=1500)
       defer client.shutdown()
       let managed = @transport.managed_json_exporter(
-        @transport.transport(client, "http://127.0.0.1:\{server.addr.port()}"),
+        @transport.transport(
+          client,
+          "http://127.0.0.1:\{server.local_addr().port}",
+        ),
         batch_size=1,
       )
       managed.subscriber()(managed_event("cancelled fixture"))

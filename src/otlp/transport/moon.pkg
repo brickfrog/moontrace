@@ -1,26 +1,28 @@
 import {
   "moonbitlang/core/debug",
   "brickfrog/moontrace",
-  "moonbitlang/async/aqueue",
+  "moonbitlang/core/async/aqueue",
   "moonbitlang/core/json",
   "brickfrog/moontrace/otlp",
   "brickfrog/moontrace/metrics",
-  "moonbitlang/async",
-  "moonbitlang/async/http",
-  "moonbitlang/async/io",
-  "moonbitlang/async/gzip",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/compress/gzip",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/string",
   "moonbitlang/protobuf",
 }
 
 import {
-  "moonbitlang/async/socket",
-  "moonbitlang/async/gzip",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/compress/gzip",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/async/http",
+  "moonbitlang/core/async/http",
   "brickfrog/moontrace/metrics",
 } for "test"
 
 warnings = "-unused_package"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/gzip" ],
+)
