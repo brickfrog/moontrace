@@ -12,6 +12,20 @@ Inspired by Rust's [tracing](https://github.com/tokio-rs/tracing) crate and [log
 moon add brickfrog/moontrace
 ```
 
+### Async compatibility
+
+This branch uses the async runtime bundled with the compiler. It is tested
+with MoonBit 1.0.0-rc3+59b6157b9. For queues, file subscribers and OTLP
+transport, import `moonbitlang/core/async` in your application and migrate
+any older standalone async dependencies together. An application using
+`moonbitlang/async@0.22.5` and the bundled runtime can compile and then
+abort when it suspends. See the [async migration guide](https://github.com/moonbitlang/core/blob/main/async/MIGRATION.md).
+
+The native and JS HTTP clients use the bundled HTTP package. File output is
+native only. On Wasm GC you can create spans, encode payloads and enqueue
+synchronously. Running async workers requires a backend with an event loop.
+Gzip uses the experimental core compression package internally.
+
 ## Quick Start
 
 Add the packages used below to your application's `moon.pkg`:
@@ -296,6 +310,14 @@ Each lifecycle observer receives its own snapshot of the span, including nested
 JSON. The separate field passed to `on_recorded` and the link passed to
 `on_linked` are independent snapshots too.
 
+For a sink that only consumes completed spans, install
+`set_span_completion_handler(callback)`. Moontrace skips intermediate
+snapshots and calls the handler with one isolated snapshot at close.
+This replaces the current observer. Use `clear_span_observer()` to remove
+either kind, or `with_trace_state` to restore it after a synchronous scope.
+Keep `set_span_observer` for full lifecycle hooks, including tail sampling
+and compositions that depend on span creation.
+
 Every span gets auto-generated `trace_id` (32 hex chars) and `span_id` (16 hex chars).
 
 ### Span Levels
@@ -512,7 +534,7 @@ pub async fn async_work(parent : @moontrace.Span) -> Unit {
 For async closures that should keep a span active across `@async.sleep`,
 `@async.pause`, or task-group cancellation, use the optional
 `brickfrog/moontrace/span_async` package. It intentionally avoids the package
-name `async` so applications can still import `moonbitlang/async` as `@async`.
+name `async` so applications can still import `moonbitlang/core/async` as `@async`.
 
 ```mbt
 pub async fn handle_request() -> Unit {
@@ -724,7 +746,7 @@ let exp = @otlp.exporter(
   scope~,
 )
 @moontrace.set_subscriber(exp.subscriber())
-@moontrace.set_span_observer(exp.span_observer())
+@moontrace.set_span_completion_handler(exp.span_observer().on_closed)
 
 let s = @moontrace.span("operation")
 s.enter()
@@ -777,10 +799,29 @@ are not retried. Successful and error response bodies within the limit remain
 available through `HttpResponse.body`; injected clients keep the same public
 interface.
 
-Moontrace event and span clocks use milliseconds. `event_to_log_record` and
-`span_to_otlp` convert these to nanoseconds once, saturating at `UInt64` maximum
-if the result cannot fit. Directly constructed `OtlpLogRecord` and `OtlpSpan`
-timestamps already use nanoseconds; JSON and protobuf encoders preserve them.
+The transport retries network errors, timeouts, and HTTP 429, 502, 503, and
+504. It honors `Retry-After` in seconds or as an
+[HTTP date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7).
+Zero and past dates yield immediately. A delay over five minutes ends the
+batch with `success=false`, the original status, and `retry_class=Retryable`.
+`parse_retry_after_ms` exposes the full delay up to the largest `Int32`,
+so injected clients can preserve the same distinction.
+
+Without a valid hint, retries pick a random delay in the upper half of a
+window that starts at `base_backoff_ms`, doubles after each failure, and
+stops growing at five minutes. Set `base_backoff_ms=0` for a cooperative
+yield. Wrap the export in `@async.with_timeout` for a shorter overall deadline.
+
+Event, span, and metric clocks use milliseconds. OTLP conversion scales
+them to nanoseconds once and saturates at the largest `UInt64`. When the
+wall clock moves backwards, completed spans and cumulative metric points
+end no earlier than their start. An unset span end stays zero. Directly
+constructed `OtlpLogRecord` and `OtlpSpan` values already use nanoseconds.
+
+When parsed JSON retains the original digits of an integer, both encoders
+preserve its exact value through the signed 64-bit range. Digits already
+lost in a `Double` cannot be recovered. String fields stay strings, including
+IDs and values produced by the `Int64` implementation of `ToJson`.
 
 `event_to_log_record` also sets the log record's top-level `trace_id` and
 `span_id` from span-associated events, so backends can link logs to traces.
@@ -987,6 +1028,11 @@ Unsampled spans keep their IDs and propagate the cleared sampled flag through `t
 
 `redact(inner, policy?)` builds a redacted copy of the event for that subscriber. The default policy redacts fields whose names contain `password`, `token`, or `secret`; `redaction_policy(...)` can switch between replacing values and dropping fields.
 
+Span observers and completion handlers receive span data independently
+of event redaction. Filter sensitive fields, events, links, and status text
+before buffering or exporting a span. Avoid recording sensitive values when
+you can.
+
 For `log_template(Info, "received {token}", ...)`, the default redactor
 delivers `received [REDACTED]`. Drop mode removes the field and leaves the
 unresolved `{token}` in the message. A string `message_template` field tells
@@ -1014,7 +1060,7 @@ metrics from completed spans without new instrumentation:
 
 ```moonbit
 let metrics = @metrics.span_metrics()
-@moontrace.set_span_observer(metrics.observer())
+@moontrace.set_span_completion_handler(metrics.observer().on_closed)
 // ... later, e.g. from a /metrics handler:
 for series in metrics.snapshot() {
   println(series.to_json().stringify())
@@ -1099,8 +1145,9 @@ pub async fn run_with_metrics(meter : @metrics.Meter) -> Unit {
 Each distinct attribute set (order-insensitive) is a separate series.
 Aggregation is cumulative from the meter's creation. Counters ignore negative
 values. Histograms use OpenTelemetry's default bounds unless `bounds=` is
-given, and track count, sum, min, and max. `collect()` returns the same data as
-`MetricData` values.
+given, and track count, sum, min, and max. `collect()` retains the local
+sum. OTLP export omits a histogram point's sum if any recorded value was
+negative, even when the total is positive.
 
 ### Telemetry Events
 
@@ -1137,7 +1184,7 @@ keep their individual weights. Identical stacks are summed.
 
 ```mbt
 let flame = @flame.flame_exporter(output=fn(folded) { println(folded) })
-@moontrace.set_span_observer(flame.span_observer())
+@moontrace.set_span_completion_handler(flame.span_observer().on_closed)
 
 @moontrace.with_span_ctx("request", parent => {
   @moontrace.with_child_span(parent, "db query", _child => ())

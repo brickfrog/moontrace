@@ -348,12 +348,9 @@ pub fn Meter::collect(self : Meter) -> Array[MetricData] {
 }
 
 ///|
-fn ms_to_ns_string(ms : UInt64) -> String {
-  (ms * 1_000_000UL).to_string()
-}
-
-///|
 fn MetricData::to_otlp_json(self : MetricData) -> Json {
+  let start = @otlp_time.nanos(self.start_time_ms).to_string()
+  let end = @otlp_time.nanos(self.time_ms, since=self.start_time_ms).to_string()
   let points = self.points.map(point => {
     let m : Map[String, Json] = Map([])
     m.set(
@@ -362,12 +359,15 @@ fn MetricData::to_otlp_json(self : MetricData) -> Json {
         point.attributes.map(field => @otlp.field_to_attribute(field).to_json()),
       ),
     )
-    m.set("startTimeUnixNano", Json(ms_to_ns_string(self.start_time_ms)))
-    m.set("timeUnixNano", Json(ms_to_ns_string(self.time_ms)))
+    m.set("startTimeUnixNano", Json(start))
+    m.set("timeUnixNano", Json(end))
     match self.kind {
       ExplicitHistogram => {
         m.set("count", Json(point.count.to_string()))
-        m.set("sum", Json(point.value))
+        // OTLP permits a sum only when every measurement is nonnegative.
+        if point.min >= 0.0 {
+          m.set("sum", Json(point.value))
+        }
         m.set(
           "bucketCounts",
           Json(point.bucket_counts.map(count => Json(count.to_string()))),

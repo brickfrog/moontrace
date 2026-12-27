@@ -38,11 +38,8 @@ async test "daily rotation archives the previous day's file by date" {
       now.val = DAY0 + DAY_MS + HOUR_MS
       sink(test_event("three"))
       subscriber.flush()
-      assert_eq(
-        @fs.read_file(path + ".2026-03-28").text(),
-        lines(["one", "two"]),
-      )
-      assert_eq(@fs.read_file(path).text(), lines(["three"]))
+      assert_eq(@fs.read_text(path + ".2026-03-28"), lines(["one", "two"]))
+      assert_eq(@fs.read_text(path), lines(["three"]))
       assert_eq(log_dir_entries(path), ["events.log", "events.log.2026-03-28"])
     })
   })
@@ -72,7 +69,10 @@ async test "hourly rotation with gzip writes stamped gz archives" {
       ])
       let compressed = @fs.open(archive, mode=ReadOnly)
       defer compressed.close()
-      assert_eq(@gzip.Decoder(compressed).read_all().text(), lines(["a"]))
+      assert_eq(
+        @utf8.decode(@gzip.StreamDecoder(compressed).read_all()),
+        lines(["a"]),
+      )
     })
   })
 }
@@ -94,12 +94,9 @@ async test "size rotation within a period numbers dated archives" {
       sink(test_event("two"))
       sink(test_event("three"))
       subscriber.flush()
-      assert_eq(@fs.read_file(path + ".2026-03-28").text(), event_line("one"))
-      assert_eq(@fs.read_file(path + ".2026-03-28.1").text(), event_line("two"))
-      assert_eq(
-        @fs.read_file(path + ".2026-03-28.2").text(),
-        event_line("three"),
-      )
+      assert_eq(@fs.read_text(path + ".2026-03-28"), event_line("one"))
+      assert_eq(@fs.read_text(path + ".2026-03-28.1"), event_line("two"))
+      assert_eq(@fs.read_text(path + ".2026-03-28.2"), event_line("three"))
     })
   })
 }
@@ -190,7 +187,7 @@ async test "retention within one period keeps the newest archives" {
       subscriber.flush()
       // Each write rotates; with one archive kept, it must be the newest.
       assert_eq(log_dir_entries(path), ["events.log", "events.log.2026-03-28.4"])
-      assert_eq(@fs.read_file(path + ".2026-03-28.4").text(), event_line("e4"))
+      assert_eq(@fs.read_text(path + ".2026-03-28.4"), event_line("e4"))
     })
   })
 }

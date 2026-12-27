@@ -66,9 +66,8 @@ fn partial_response(rejected : Int32, message : String) -> Bytes {
 }
 
 ///|
-async fn gunzip(body : Bytes) -> Bytes {
-  let reader = @io.MemoryReader(writer => writer.write(body))
-  @gzip.Decoder(reader).read_all().binary()
+fn gunzip(body : Bytes) -> Bytes raise {
+  @gzip.decompress(body)
 }
 
 ///|
@@ -253,11 +252,11 @@ async test "HTTP client sends gzip protobuf and parses a protobuf reply over loc
       let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
       group.add_defer(() => server.close())
       group.spawn_bg(no_wait=true, () => {
-        server.run_forever((request, body, conn) => {
+        server.run_forever((request, conn) => {
           content_types.push(request.headers.get("content-type").unwrap_or(""))
           encodings.push(request.headers.get("content-encoding").unwrap_or(""))
           let raw : Array[Byte] = []
-          while body.read_some() is Some(chunk) {
+          while conn.read() is Some(chunk) {
             for byte in chunk {
               raw.push(byte)
             }
@@ -273,7 +272,7 @@ async test "HTTP client sends gzip protobuf and parses a protobuf reply over loc
       defer client.shutdown()
       let tx = @transport.transport(
         client,
-        "http://127.0.0.1:\{server.addr.port()}",
+        "http://127.0.0.1:\{server.local_addr().port}",
         encoder=ProtobufEncoder,
         compression=GzipCompression,
         base_backoff_ms=0,

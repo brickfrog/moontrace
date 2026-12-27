@@ -171,6 +171,8 @@ pub fn set_min_level(Level) -> Unit
 
 pub fn set_module_filter(String, Level) -> Unit
 
+pub fn set_span_completion_handler((Span) -> Unit) -> Unit
+
 pub fn set_span_observer(SpanLifecycleObserver) -> Unit
 
 pub fn set_span_sampler(SpanSampler) -> Unit

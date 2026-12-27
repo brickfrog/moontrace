@@ -34,7 +34,10 @@ let files = @file.file_subscriber(
 By default rotation is size-based. When the active file crosses
 `max_size_bytes`, it is renamed to `path.1`, older rotated files are shifted
 up, and files beyond `max_files` are removed. With `gzip=true`, rotated files
-are written as `path.N.gz` and the temporary uncompressed rotation is removed.
+are written to a temporary file next to the log and renamed to `path.N.gz`
+when compression finishes. Only then is the raw rotation removed. A failed
+or cancelled stream leaves the raw rotation in place for recovery. The same
+applies to dated archives.
 
 ## Time-based rotation
 
@@ -75,9 +78,9 @@ rename of the active file and retains its mode.
 The subscriber does not change the permissions of an existing active file. If
 the configured path already exists, its mode and ownership remain the caller's
 responsibility. The caller is also responsible for the ownership and
-permissions of the parent directory. The underlying `moonbitlang/async/fs`
+permissions of the parent directory. The underlying `moonbitlang/core/async/fs`
 permission argument is ignored on Windows.
 
-The file subscriber uses `moonbitlang/async/fs` and is only supported on the
+The file subscriber uses `moonbitlang/core/async/fs` and is only supported on the
 native target. Constructing it on other targets aborts immediately with a clear
 unsupported-target error instead of returning a subscriber that drops events.

@@ -59,3 +59,23 @@ test "timestamp conversion saturates instead of wrapping" {
     assert_eq(converted.end_time_unix_nano, ns)
   }
 }
+
+///|
+test "OTLP represents backwards wall time as a zero-length completed span" {
+  for
+    (start, end, expected) in [
+      (2000UL, 1900UL, 2000000000UL),
+      (2000UL, 2000UL, 2000000000UL),
+      (2000UL, 2001UL, 2001000000UL),
+      (2000UL, 0UL, 0UL),
+      (18446744073710UL, 1UL, 18446744073709551615UL),
+    ] {
+    let span = @moontrace.span("wall")
+    span.start_time = start
+    span.end_time = end
+    let converted = @otlp.span_to_otlp(span)
+    assert_eq(converted.end_time_unix_nano, expected)
+    assert_eq(span.end_time, end)
+    assert_eq(span.start_time, start)
+  }
+}

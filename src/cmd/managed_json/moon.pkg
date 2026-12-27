@@ -2,7 +2,7 @@
 import {
   "brickfrog/moontrace",
   "brickfrog/moontrace/otlp/transport",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 }
 
 pkgtype(kind: "executable")

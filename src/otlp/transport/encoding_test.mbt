@@ -1396,3 +1396,35 @@ test "protobuf encodes null attributes as empty AnyValue messages" {
   assert_empty_value(items[0])
   assert_eq(items[1].int_value, Some(1L))
 }
+
+///|
+test "both log encoders preserve the original digits of signed JSON integers" {
+  let cases = [
+    ("9007199254740991", 9007199254740991L),
+    ("9007199254740992", 9007199254740992L),
+    ("9007199254740993", 9007199254740993L),
+    ("-9007199254740993", -9007199254740993L),
+    ("9223372036854775807", 9223372036854775807L),
+    ("-9223372036854775808", -9223372036854775808L),
+  ]
+  for (text, expected) in cases {
+    let attr = @otlp.field_to_attribute(
+      @moontrace.field("n", @json.parse(text)),
+    )
+    let record = { ..protobuf_test_log_record(), attributes: [attr], }
+    let payload = unwrap_payload(
+      @transport.json_encoder().encode_logs([record]),
+    )
+    assert_true(
+      decode_payload_body(payload).contains("\"intValue\":\"\{text}\""),
+    )
+    let wire = unwrap_payload(
+      @transport.protobuf_encoder().encode_logs([record]),
+    )
+    let logs = decode_logs_request(wire.body).resource_logs[0].scope_logs[0]
+    assert_int_value(
+      find_attribute(logs.log_records[0].attributes, "n"),
+      expected,
+    )
+  }
+}

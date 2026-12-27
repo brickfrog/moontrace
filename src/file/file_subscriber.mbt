@@ -330,13 +330,6 @@ fn unsupported_target_message() -> String {
 
 ///|
 #cfg(target="native")
-fn byte_len(data : String) -> Int32 {
-  let payload : &@io.Data = data
-  payload.binary().length()
-}
-
-///|
-#cfg(target="native")
 fn FileSubscriber::try_take(self : FileSubscriber) -> String? {
   self.queue.try_get() catch {
     _ => None
@@ -386,18 +379,13 @@ async fn FileSubscriber::write_batch(
   defer self.release_write_lock()
   self.initialize_file()
   self.rotate_if_period_ended()
-  let builder = StringBuilder()
-  let mut payload_bytes = 0
-  lines.each(fn(line) {
-    payload_bytes += byte_len(line)
-    builder.write_string(line)
-  })
+  let payload = @utf8.encode(lines.join(""))
+  let payload_bytes = payload.length()
   if self.current_size > 0 &&
     self.current_size + payload_bytes > self.config.max_size_bytes {
     self.rotate()
   }
-  let payload = builder.to_string()
-  @fs.write_file(
+  @fs.write_binary(
     self.config.path,
     payload,
     create_mode=@fs.CreateMode::OpenOrCreate,
@@ -446,7 +434,7 @@ async fn FileSubscriber::initialize_file(self : FileSubscriber) -> Unit {
 ///|
 #cfg(target="native")
 async fn FileSubscriber::ensure_active_file(self : FileSubscriber) -> Unit {
-  @fs.write_file(
+  @fs.write_text(
     self.config.path,
     "",
     create_mode=@fs.CreateMode::OpenOrCreate,
@@ -551,17 +539,34 @@ async fn FileSubscriber::gzip_file(
     create_mode=@fs.CreateMode::OpenExisting,
   )
   defer reader.close()
-  let writer = @fs.open(
-    destination,
-    mode=@fs.Mode::WriteOnly,
-    create_mode=@fs.CreateMode::CreateOrTruncate,
+  publish_gzip(reader, destination)
+}
+
+///|
+// Stage in the destination directory so a single rename publishes the
+// finished stream. The caller removes the raw rotation only on success.
+#cfg(target="native")
+async fn publish_gzip(reader : &@io.BinaryReader, destination : String) -> Unit {
+  let (dir, _) = split_dir(destination)
+  let temp = dir +
+    "/.moontrace-" +
+    @random.uint64().to_string(radix=16) +
+    ".tmp"
+  let writer = @fs.create(
+    temp,
+    allow_existing=false,
     permission=FILE_PERMISSION,
   )
-  defer writer.close()
-  let encoder = @gzip.Encoder(writer)
-  encoder.write(reader.read_all())
-  encoder.end()
-  @async.sleep(0)
+  let mut published = false
+  defer (if !published { @fs.remove(temp, allow_missing=true) })
+  {
+    defer writer.close()
+    let encoder = @gzip.StreamEncoder(writer)
+    encoder.write_reader(reader)
+    encoder.end()
+  }
+  @fs.rename(temp, destination, replace=false)
+  published = true
 }
 
 ///|

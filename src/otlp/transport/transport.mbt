@@ -136,12 +136,11 @@ async fn OtlpHttpTransport::export_body_impl(
     NoCompression => body
     GzipCompression => {
       set_header_ci(headers, "Content-Encoding", "gzip")
-      gzip_bytes(body) catch {
-        err => return Err(Request("gzip compression failed: \{err}"))
-      }
+      gzip_bytes(body)
     }
   }
-  let max_attempts = self.max_retries + 1
+  // A caller may construct the public transport directly with any Int32.
+  let max_attempts = self.max_retries.clamp(min=0, max=@int.MAX_VALUE - 1) + 1
   for attempts = 1; attempts <= max_attempts; {
     match self.ensure_open() {
       Err(err) => return Err(err)
@@ -202,7 +201,9 @@ async fn OtlpHttpTransport::export_body_impl(
               retry_class,
             })
           Retryable =>
-            if attempts >= max_attempts {
+            if attempts >= max_attempts ||
+              (response.retry_after_ms is Some(ms) && ms > MAX_RETRY_WAIT_MS) {
+              // Respect long collector delays by ending this batch.
               return Ok({
                 success: false,
                 attempts,

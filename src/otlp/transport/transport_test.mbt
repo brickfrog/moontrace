@@ -52,20 +52,33 @@ test "classify_error follows transport retry matrix" {
 }
 
 ///|
-test "retry-after seconds clamp before millisecond conversion" {
-  assert_true(
-    @transport.parse_retry_after_ms({ "Retry-After": "2" }) == Some(2000),
-  )
-  assert_true(
-    @transport.parse_retry_after_ms({ "Retry-After": "2147484" }) ==
-    Some(300000),
-  )
-  assert_true(
-    @transport.parse_retry_after_ms({
-      "Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT",
-    }) ==
-    None,
-  )
+test "Retry-After recognizes arbitrary casing and keeps over-budget delays distinguishable" {
+  for
+    (value, expected) in [
+      ("0", Some(0)),
+      (" \t002\t", Some(2000)),
+      ("300", Some(300000)),
+      ("301", Some(301000)),
+      ("2147483", Some(2147483000)),
+      ("2147484", Some(2147483647)),
+      ("9".repeat(1000), Some(2147483647)),
+      ("9".repeat(1000) + "x", None),
+      ("Wed, 21 Oct 2015 07:28:00 GMT", Some(0)),
+      ("+5", None),
+      ("-0", None),
+      ("1_0", None),
+      ("1.5", None),
+      ("５", None),
+      ("\n5", None),
+      ("", None),
+      ("  ", None),
+    ] {
+    assert_eq(
+      @transport.parse_retry_after_ms({ "rEtRy-AfTeR": value }),
+      expected,
+    )
+  }
+  assert_eq(@transport.parse_retry_after_ms({ "retry-after-x": "0" }), None)
 }
 
 ///|
@@ -513,4 +526,74 @@ async test "transport_from_otel_config uses resolved signal URLs and headers" {
     client.calls[0].headers.get("Content-Type"),
     Some("application/json"),
   )
+}
+
+///|
+async test "largest retry count still sends the first request and retries" {
+  let client = fake_client([
+    FakeResponse(response(503)),
+    FakeResponse(response(200)),
+  ])
+  let tx = test_transport(client, max_retries=2147483647)
+  let outcome = unwrap_outcome(
+    @async.with_timeout(1000, () => {
+      tx.export_json("http://collector/v1/traces", "{}")
+    }),
+  )
+  assert_true(outcome.success)
+  assert_eq(outcome.attempts, 2)
+  assert_eq(client.calls.length(), 2)
+}
+
+///|
+async test "over-budget server delays end the batch without a premature retry" {
+  for ms in [300001, 2147483647] {
+    let client = fake_client([FakeResponse(response_retry_after(429, ms))])
+    let tx = test_transport(client)
+    let outcome = unwrap_outcome(
+      @async.with_timeout(1000, () => {
+        tx.export_json("http://collector/v1/traces", "{}")
+      }),
+    )
+    assert_false(outcome.success)
+    assert_eq(outcome.attempts, 1)
+    assert_eq(outcome.status_code, Some(429))
+    assert_retry_class(outcome.retry_class, @transport.Retryable)
+    assert_eq(client.calls.length(), 1)
+  }
+}
+
+///|
+async test "cancellation and shutdown interrupt an active retry wait" {
+  for cancel in [true, false] {
+    @async.with_timeout(2000, () => {
+      let client = fake_client([FakeResponse(response_retry_after(503, 300000))])
+      let tx = test_transport(client)
+      @async.with_task_group(group => {
+        let task = group.spawn(() => {
+          tx.export_json("http://collector/v1/traces", "{}")
+        })
+        while client.calls.is_empty() {
+          @async.pause()
+        }
+        if cancel {
+          task.cancel()
+          let cancelled = try task.wait() catch {
+            @async.WaitedTaskAlreadyCancelled => None
+            error => raise error
+          } noraise {
+            result => Some(result)
+          }
+          assert_true(cancelled is None)
+        } else {
+          tx.shutdown()
+          assert_true(
+            task.wait()
+            is Err(@transport.Request("OTLP HTTP transport is shut down")),
+          )
+        }
+        assert_eq(client.calls.length(), 1)
+      })
+    })
+  }
 }

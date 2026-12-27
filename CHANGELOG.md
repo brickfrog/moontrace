@@ -7,8 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `set_span_completion_handler` delivers one isolated snapshot at close
+  and avoids intermediate copies for sinks that only use completed spans.
+
+### Changed
+
+- Async transport, queues, examples and native file output now use the
+  compiler's bundled `moonbitlang/core/async`. Migrate applications using
+  standalone async 0.22.5 together with Moontrace to avoid mixing schedulers.
+  The HTTP client reports malformed and unsupported URLs as invalid requests.
+  Gzip file rotation now streams input through the bundled encoder.
+- OTLP retries use exponential backoff with jitter in the absence of a
+  valid server delay. `parse_retry_after_ms` recognizes HTTP dates, matches
+  header names case-insensitively and saturates at `Int32` maximum. The
+  transport ends the batch when the requested wait exceeds five minutes.
+
 ### Fixed
 
+- Publish gzip archives only after compression completes. Failed and
+  cancelled streams clean up their temporary output.
+- The largest `max_retries` value no longer overflows the attempt counter
+  before the first request.
+- Prevent backwards wall-clock jumps from exporting negative span and
+  metric intervals. Saturate metric timestamps consistently in JSON and
+  protobuf and omit histogram sums for series with negative observations.
+- Preserve parsed JSON integer digits through the full signed 64-bit range
+  in OTLP attributes, including nested values.
 - Flame graphs count overlapping direct children once when computing a
   parent's self time. Only the part of each child inside its parent counts
   against that parent. Each child's own elapsed time is preserved.

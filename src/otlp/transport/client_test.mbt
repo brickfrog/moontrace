@@ -2,38 +2,55 @@
 #cfg(target="native")
 async fn with_response_server(
   requests : Ref[Int32],
+  body_started? : @aqueue.Queue[Unit],
   f : async (String) -> Unit,
 ) -> Unit {
   @async.with_task_group(group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
     group.add_defer(() => server.close())
     group.spawn_bg(no_wait=true, () => {
-      server.run_forever((request, request_body, conn) => {
+      server.run_forever((request, conn) => {
         requests.val += 1
-        while request_body.read_some() is Some(_) {
-
-        }
+        ignore(conn.drop_all())
         // Deliberately cased to match neither `Retry-After` nor `retry-after`:
         // header lookup must be case-insensitive.
-        conn.send_response(200, "OK", extra_headers={ "Retry-after": "2" })
+        match request.path {
+          "/exhausted" =>
+            conn.send_response(503, "Unavailable", extra_headers={
+              "Retry-after": "301",
+            })
+          "/past" =>
+            conn.send_response(503, "Unavailable", extra_headers={
+              "Retry-after": "Sun, 06 Nov 1994 08:49:37 GMT",
+            })
+          _ =>
+            conn.send_response(200, "OK", extra_headers={ "Retry-after": "2" })
+        }
         match request.path {
           "/partial" =>
-            conn.write(
+            conn.text.write(
               "{\"partialSuccess\":{\"rejectedSpans\":\"2\",\"errorMessage\":\"synthetic rejection\"}}",
             )
-          "/small" => conn.write("small response")
-          "/exact" => conn.write("x".repeat(64 * 1024))
-          "/oversized" => conn.write("x".repeat(64 * 1024 + 1))
+          "/small" => conn.text.write("small response")
+          "/exact" => conn.text.write("x".repeat(64 * 1024))
+          "/oversized" => conn.text.write("x".repeat(64 * 1024 + 1))
           "/slow" => {
-            conn.flush()
-            @async.sleep(100)
-            conn.write("too late")
+            conn.text.write("partial")
+            conn.flush_partial_data()
+            match body_started {
+              Some(ready) => {
+                ready.put(())
+                @async.sleep(10_000)
+              }
+              None => @async.sleep(100)
+            }
+            conn.text.write("too late")
           }
-          _ => conn.write("unknown path")
+          _ => conn.text.write("unknown path")
         }
       })
     })
-    f("http://127.0.0.1:\{server.addr.port()}")
+    f("http://127.0.0.1:\{server.local_addr().port}")
   })
 }
 
@@ -162,6 +179,79 @@ async test "HTTP consumer receives collector partial rejection exactly once" {
         Err(error) => abort(error.to_string())
       }
       assert_eq(requests.val, 1)
+    })
+  })
+}
+
+///|
+#cfg(target="native")
+async test "malformed URLs and unsupported schemes are terminal request errors" {
+  let client = @transport.async_http_client()
+  defer client.shutdown()
+  for url in ["missing-scheme", "ftp://synthetic.invalid"] {
+    match client.post(url, "{}", {}) {
+      Err(@transport.Request(_)) => ()
+      _ => abort("invalid URI must not be retried")
+    }
+  }
+}
+
+///|
+#cfg(target="native")
+async test "HTTP client parses dates and never shortens a long server delay" {
+  @async.with_timeout(2000, () => {
+    let requests = Ref(0)
+    with_response_server(requests, endpoint => {
+      let client = @transport.async_http_client()
+      let response = expect_http_response(
+        client.post(endpoint + "/past", "{}", {}),
+      )
+      assert_eq(response.retry_after_ms, Some(0))
+      let tx = @transport.transport(
+        client,
+        endpoint,
+        max_retries=3,
+        base_backoff_ms=0,
+      )
+      let outcome = unwrap_outcome(
+        tx.export_json(endpoint + "/exhausted", "{}"),
+      )
+      assert_false(outcome.success)
+      assert_eq(outcome.attempts, 1)
+      assert_eq(outcome.status_code, Some(503))
+      assert_retry_class(outcome.retry_class, @transport.Retryable)
+      assert_eq(requests.val, 2)
+    })
+  })
+}
+
+///|
+#cfg(target="native")
+async test "caller cancellation during a response read stops retries and allows reuse" {
+  @async.with_timeout(3000, () => {
+    let requests = Ref(0)
+    let ready = @aqueue.Queue(kind=Blocking(1))
+    with_response_server(requests, body_started=ready, endpoint => {
+      let client = @transport.async_http_client()
+      defer client.shutdown()
+      let tx = @transport.transport(client, endpoint, base_backoff_ms=0)
+      @async.with_task_group(group => {
+        let task = group.spawn(() => tx.export_json(endpoint + "/slow", "{}"))
+        ignore(ready.get())
+        task.cancel()
+        try task.wait() catch {
+          @async.WaitedTaskAlreadyCancelled => ()
+          error => raise error
+        } noraise {
+          _ => fail("expected caller cancellation")
+        }
+      })
+      assert_eq(requests.val, 1)
+      let next = expect_http_response(
+        client.post(endpoint + "/small", "{}", {}),
+      )
+      assert_eq(next.body, "small response")
+      assert_eq(requests.val, 2)
     })
   })
 }

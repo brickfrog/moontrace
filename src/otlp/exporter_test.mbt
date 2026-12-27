@@ -810,3 +810,25 @@ test "otlp null fields convert to an empty AnyValue" {
   assert_true(attr.value is EmptyVal)
   assert_eq(attr.to_json().stringify(), "{\"key\":\"n\",\"value\":{}}")
 }
+
+///|
+test "OTLP integers preserve nested digits, numeric types and bounds" {
+  let attr = @otlp.field_to_attribute(
+    @moontrace.field(
+      "values",
+      @json.parse(
+        "[9007199254740993,-9223372036854775809,9223372036854775808,\"9007199254740993\",1.5,42.0,1e3]",
+        preserve_number_repr=true,
+      ),
+    ),
+  )
+  guard attr.value is ArrayVal(values) else { fail("expected an array") }
+  assert_true(values[0] is IntVal(9007199254740993L))
+  // The first out-of-range negative integer rounds to Int64 minimum as a Double.
+  assert_true(values[1] is DoubleVal(_))
+  assert_true(values[2] is DoubleVal(_))
+  assert_true(values[3] is StringVal("9007199254740993"))
+  assert_true(values[4] is DoubleVal(1.5))
+  assert_true(values[5] is IntVal(42L))
+  assert_true(values[6] is IntVal(1000L))
+}

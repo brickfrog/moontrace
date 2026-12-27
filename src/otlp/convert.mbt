@@ -17,10 +17,15 @@ pub fn level_to_severity(level : @moontrace.Level) -> Int32 {
 fn json_to_otlp_value(value : Json) -> OtlpValue {
   match value {
     String(s) => StringVal(s)
-    // Whole numbers outside the Int64 range stay doubles rather than
-    // saturating to a wrong integer.
-    Number(n, ..) =>
-      if n == n.floor() &&
+    Number(n, repr~) =>
+      // Above the safe integer range, the parser may have rounded the
+      // Double. Only the original integer token can recover the low bits.
+      if repr is Some(raw) && n.abs() >= 9_007_199_254_740_992.0 {
+        let exact = @string.parse_int64(raw, radix=10) catch {
+          _ => return DoubleVal(n)
+        }
+        IntVal(exact)
+      } else if n == n.floor() &&
         n >= -9223372036854775808.0 &&
         n < 9223372036854775808.0 {
         IntVal(n.to_int64())
@@ -79,7 +84,7 @@ pub fn event_to_log_record(
   }
   let (attributes, dropped_attributes_count) = limit_attributes(values, limits)
   {
-    time_unix_nano: milliseconds_to_nanoseconds(event.timestamp),
+    time_unix_nano: @otlp_time.nanos(event.timestamp),
     severity_number: level_to_severity(event.level),
     severity_text: event.level.to_string(),
     body: event.message,
@@ -130,15 +135,4 @@ pub fn wrap_spans(
   let root : Map[String, Json] = Map([])
   root.set("resourceSpans", Json([Json(resource_spans)]))
   Json(root)
-}
-
-///|
-/// Convert core clock milliseconds only at the Moontrace -> OTLP boundary.
-/// Saturate unrepresentable values rather than silently wrapping fixed64.
-fn milliseconds_to_nanoseconds(value : UInt64) -> UInt64 {
-  if value > 18446744073709UL {
-    18446744073709551615UL
-  } else {
-    value * 1000000UL
-  }
 }

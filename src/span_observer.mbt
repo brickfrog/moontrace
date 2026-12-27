@@ -27,7 +27,13 @@ pub(all) struct SpanLifecycleObserver {
 }
 
 ///|
-let global_span_observer : Ref[SpanLifecycleObserver?] = { val: None, }
+priv enum InstalledObserver {
+  Lifecycle(SpanLifecycleObserver)
+  Completion((Span) -> Unit)
+}
+
+///|
+let global_span_observer : Ref[InstalledObserver?] = { val: None, }
 
 ///|
 fn span_snapshot(span : Span) -> Span {
@@ -119,10 +125,20 @@ pub fn compose_span_observers(
 
 ///|
 pub fn set_span_observer(observer : SpanLifecycleObserver) -> Unit {
-  global_span_observer.val = Some(observer)
+  global_span_observer.val = Some(Lifecycle(observer))
 }
 
 ///|
+/// Replace the current observer with a completion handler. Only sampled,
+/// enabled spans are delivered. This takes one isolated snapshot at close
+/// and skips snapshots for earlier lifecycle events. Use `set_span_observer`
+/// for observers that also track creation, recording or other callbacks.
+pub fn set_span_completion_handler(on_completed : (Span) -> Unit) -> Unit {
+  global_span_observer.val = Some(Completion(on_completed))
+}
+
+///|
+/// Remove the installed lifecycle observer or completion handler.
 pub fn clear_span_observer() -> Unit {
   global_span_observer.val = None
 }
@@ -236,50 +252,53 @@ pub fn SpanLink::to_json(self : SpanLink) -> Json {
 ///|
 /// The installed observer, if `span` should be observed. Unsampled spans and
 /// spans disabled by their level are not delivered to observers.
-fn observer_for(span : Span) -> SpanLifecycleObserver? {
-  match global_span_observer.val {
-    Some(observer) if span.is_sampled() && span.enabled => Some(observer)
-    _ => None
+fn observer_for(span : Span) -> InstalledObserver? {
+  let observer = global_span_observer.val
+  if observer is Some(_) && span.enabled && span.is_sampled() {
+    observer
+  } else {
+    None
   }
 }
 
 ///|
 fn notify_span_created(span : Span) -> Unit {
   match observer_for(span) {
-    Some(observer) => (observer.on_created)(span_snapshot(span))
-    None => ()
+    Some(Lifecycle(observer)) => (observer.on_created)(span_snapshot(span))
+    _ => ()
   }
 }
 
 ///|
 fn notify_span_entered(span : Span) -> Unit {
   match observer_for(span) {
-    Some(observer) => (observer.on_entered)(span_snapshot(span))
-    None => ()
+    Some(Lifecycle(observer)) => (observer.on_entered)(span_snapshot(span))
+    _ => ()
   }
 }
 
 ///|
 fn notify_span_recorded(span : Span, field : Field) -> Unit {
   match observer_for(span) {
-    Some(observer) =>
+    Some(Lifecycle(observer)) =>
       (observer.on_recorded)(span_snapshot(span), field.snapshot())
-    None => ()
+    _ => ()
   }
 }
 
 ///|
 fn notify_span_exited(span : Span) -> Unit {
   match observer_for(span) {
-    Some(observer) => (observer.on_exited)(span_snapshot(span))
-    None => ()
+    Some(Lifecycle(observer)) => (observer.on_exited)(span_snapshot(span))
+    _ => ()
   }
 }
 
 ///|
 fn notify_span_closed(span : Span) -> Unit {
   match observer_for(span) {
-    Some(observer) => (observer.on_closed)(span_snapshot(span))
+    Some(Lifecycle(observer)) => (observer.on_closed)(span_snapshot(span))
+    Some(Completion(handler)) => handler(span_snapshot(span))
     None => ()
   }
 }
@@ -287,8 +306,8 @@ fn notify_span_closed(span : Span) -> Unit {
 ///|
 fn notify_span_linked(span : Span, link : SpanLink) -> Unit {
   match observer_for(span) {
-    Some(observer) =>
+    Some(Lifecycle(observer)) =>
       (observer.on_linked)(span_snapshot(span), link_snapshot(link))
-    None => ()
+    _ => ()
   }
 }

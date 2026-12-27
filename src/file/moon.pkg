@@ -1,12 +1,18 @@
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/random",
   "brickfrog/moontrace",
-  "moonbitlang/async",
-  "moonbitlang/async/aqueue",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/gzip",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/compress/gzip",
+  "moonbitlang/core/encoding/utf8",
 }
 
 warnings = "-unused_package"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/gzip" ],
+)

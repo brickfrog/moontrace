@@ -1,0 +1,6 @@
+import {
+  "brickfrog/moontrace",
+  "brickfrog/moontrace/queue",
+}
+
+pkgtype(kind: "executable")
